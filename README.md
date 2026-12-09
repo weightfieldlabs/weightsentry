@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/weightsentry-banner.png" alt="WeightSentry supply-chain gate for local AI models" width="100%" />
+  <img src="https://raw.githubusercontent.com/weightfieldlabs/weightsentry/main/assets/weightsentry-banner.png" alt="WeightSentry supply-chain gate for local AI models" width="100%" />
 </p>
 
 # WeightSentry
@@ -74,16 +74,20 @@ Core properties:
 Install the core package on Python 3.10 or newer:
 
 ```bash
-pip install "weightsentry @ git+https://github.com/weightfieldlabs/weightsentry@v0.2.0"
+pip install weightsentry
 ```
 
 Install with optional Apple Silicon MLX support for L3 Lazarus X-Ray:
 
 ```bash
-pip install "weightsentry[mlx] @ git+https://github.com/weightfieldlabs/weightsentry@v0.2.0"
+pip install "weightsentry[mlx]"
 ```
 
-We do not publish WeightSentry on PyPI. Install it only from this repository. Any package named `weightsentry` on PyPI is not ours.
+You can also install a pinned release tag directly from GitHub:
+
+```bash
+pip install "weightsentry @ git+https://github.com/weightfieldlabs/weightsentry@v0.2.0"
+```
 
 Install from a local checkout for development and tests:
 
