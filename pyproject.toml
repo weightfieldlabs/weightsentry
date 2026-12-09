@@ -1,0 +1,65 @@
+# File: pyproject.toml
+# Description: Packaging metadata and CLI entrypoint for weightsentry.
+# Created: 2026-12-04
+# Last updated: 2026-12-09
+
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "weightsentry"
+# Version lives only in src/weightsentry/_version.py
+dynamic = ["version"]
+description = "Defense-in-depth supply-chain security gate for local AI models (GGUF, Safetensors, Chat Templates, Lazarus weight X-ray, Trust Ledger)."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "Weightfield Labs" }]
+dependencies = []
+keywords = [
+    "llm-security",
+    "gguf",
+    "safetensors",
+    "supply-chain-security",
+    "chat-template",
+    "lazarus",
+    "mlx",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Security",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.optional-dependencies]
+mlx = ["mlx>=0.20.0", "numpy>=1.24.0"]
+dev = ["pytest>=7.4.0"]
+
+
+[project.urls]
+Homepage = "https://github.com/weightfieldlabs/weightsentry"
+Source = "https://github.com/weightfieldlabs/weightsentry"
+Issues = "https://github.com/weightfieldlabs/weightsentry/issues"
+Changelog = "https://github.com/weightfieldlabs/weightsentry/blob/main/CHANGELOG.md"
+
+[project.scripts]
+weightsentry = "weightsentry.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "weightsentry._version.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

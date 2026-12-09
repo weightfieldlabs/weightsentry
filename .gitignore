@@ -1,0 +1,41 @@
+# File: .gitignore
+# Description: Git ignore rules for weightsentry standalone repository.
+# Created: 2026-12-04
+# Last updated: 2026-12-04
+
+# Python packaging & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+.venv-win-test/
+venv/
+env/
+
+# Local working drafts & review artifacts (never committed to public history)
+drafts/
+
+# Local runtime artifacts, ledgers & secrets
+.env
+.env.*
+*.log
+.DS_Store
+_trust_ledger.json
+_trusted_templates/
+*.gguf
+*.safetensors
+*.pt
+*.pkl
+*.pth
+weightsentry-*-report.json

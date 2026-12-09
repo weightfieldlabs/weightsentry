@@ -1,0 +1,95 @@
+# File: examples/gitlab-ci.yml
+# Description: Drop-in GitLab CI pipeline template enforcing weightsentry L0, L2, and L5 supply-chain gates.
+# Created: 2026-12-04
+# Last updated: 2026-12-09
+
+stages:
+  - security-gate
+
+variables:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  WEIGHTSENTRY_HF_REPO: "org/example-model-gguf"
+  WEIGHTSENTRY_HF_REVISION: "main"
+  WEIGHTSENTRY_TRUSTED_DIR: "$CI_PROJECT_DIR/trusted_templates"
+  WEIGHTSENTRY_LEDGER_PATH: "$CI_PROJECT_DIR/trust_ledger.json"
+  # Pinned family under WEIGHTSENTRY_TRUSTED_DIR that the remote chat template must match byte for byte.
+  # Without a baseline, scan-remote cannot prove a template clean and returns REVIEW (exit 1).
+  WEIGHTSENTRY_BASELINE_FAMILY: ""
+  # Pin the exact weightsentry release you audited. Never use `pip install .` here: in YOUR repo the
+  # checkout is not weightsentry, so it would install the wrong package (or fail).
+  # WeightSentry is not on PyPI yet: install the tagged release from its repository.
+  WEIGHTSENTRY_PIP_SPEC: "weightsentry @ git+https://github.com/weightfieldlabs/weightsentry@v0.2.0"
+
+.weightsentry_base:
+  image: python:3.12-slim
+  before_script:
+    # Alternative: your internal GitLab Package Registry
+    #   python3 -m pip install --no-cache-dir --index-url "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi/simple" "$WEIGHTSENTRY_PIP_SPEC"
+    - python3 -m pip install --no-cache-dir "$WEIGHTSENTRY_PIP_SPEC"
+
+# Gate 1 (L0 + L2-Static): Pre-download remote GGUF header & template audit
+weightsentry:scan-remote:
+  extends: .weightsentry_base
+  stage: security-gate
+  script:
+    - |
+      set +e
+      set -- --revision "$WEIGHTSENTRY_HF_REVISION" --hf-token-env HF_TOKEN --json
+      if [ -n "$WEIGHTSENTRY_BASELINE_FAMILY" ]; then
+        set -- "$@" --trusted-dir "$WEIGHTSENTRY_TRUSTED_DIR" --baseline-family "$WEIGHTSENTRY_BASELINE_FAMILY"
+      fi
+      weightsentry scan-remote "$WEIGHTSENTRY_HF_REPO" "$@" > weightsentry-remote-report.json
+      rc=$?
+      set -e
+      echo "weightsentry scan-remote exit code: $rc"
+      if [ "$rc" -eq 2 ]; then
+        echo "BLOCKED: Remote model failed L0/L2 supply-chain gate."
+        exit 2
+      elif [ "$rc" -eq 1 ]; then
+        echo "REVIEW REQUIRED: Inspect weightsentry-remote-report.json before promoting."
+        exit 1
+      elif [ "$rc" -ne 0 ]; then
+        echo "ERROR: weightsentry scan-remote exited unexpectedly with code $rc (fail-closed)."
+        exit "$rc"
+      fi
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - weightsentry-remote-report.json
+  rules:
+    - if: '$WEIGHTSENTRY_HF_REPO != ""'
+
+# Gate 2 (L2-Runtime): Verify all pinned SHA-256 chat templates in manifest.json
+weightsentry:verify-pin:
+  extends: .weightsentry_base
+  stage: security-gate
+  script:
+    - |
+      weightsentry verify-pin \
+        --verify-all-pins \
+        --trusted-dir "$WEIGHTSENTRY_TRUSTED_DIR" \
+        --json > weightsentry-pins-report.json
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - weightsentry-pins-report.json
+  # No `rules: exists` on purpose: a missing manifest must FAIL the job (exit 2), not skip it silently.
+
+# Gate 3 (L5): Verify trust ledger for silent drift or missing model artifacts
+weightsentry:verify-ledger:
+  extends: .weightsentry_base
+  stage: security-gate
+  script:
+    - |
+      weightsentry verify-ledger \
+        --ledger "$WEIGHTSENTRY_LEDGER_PATH" \
+        --json > weightsentry-ledger-report.json
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - weightsentry-ledger-report.json
+  # No `rules: exists` on purpose: a missing ledger fails closed (LEDGER_NOT_FOUND, exit 2) and an
+  # empty ledger is exit 1 (REVIEW), so the gate can never pass by accident.
