@@ -35,7 +35,7 @@ All notable changes to WeightSentry. Versions follow [Semantic Versioning](https
 
 - README, SECURITY.md and blog posts describe what the code actually checks; unverified figures were removed. Lazarus thresholds are our own and their hit rate is not measured.
 - Version lives only in `src/weightsentry/_version.py`; `pyproject.toml` reads it dynamically. `[project.urls]` added. Licensed under MIT.
-- Install from the tagged GitHub release; WeightSentry is not on PyPI yet.
+- Published on PyPI (`pip install weightsentry`) and installable from tagged GitHub releases.
 - `examples/gitlab-ci.yml` installs a pinned release, has no silent `rules: exists` skips and supports an optional `WEIGHTSENTRY_BASELINE_FAMILY`.
 - CI workflow for Linux, macOS and Windows on Python 3.10–3.14.
 

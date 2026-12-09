@@ -1,0 +1,75 @@
+# File: .github/workflows/publish-pypi.yml
+# Description: Build, test, check, and publish weightsentry to PyPI on version tags (v*) via OIDC Trusted Publishing (zero tokens).
+# Created: 2026-12-09
+# Last updated: 2026-12-09
+
+name: publish-pypi
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, test, and verify distributions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify tag matches package version
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          PKG_VER="$(python -c "import pathlib, re; m=re.search(r'__version__\s*=\s*\"([^\"]+)\"', pathlib.Path('src/weightsentry/_version.py').read_text()); assert m; print(m.group(1))")"
+          echo "Tag version: $TAG | Package version: $PKG_VER"
+          if [ "$TAG" != "$PKG_VER" ]; then
+            echo "ERROR: tag v$TAG does not match _version.py ($PKG_VER)" >&2
+            exit 1
+          fi
+
+      - name: Install dev dependencies and run tests
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]" build twine
+          python -m pytest
+
+      - name: Build sdist and wheel
+        run: python -m build
+
+      - name: Validate distributions with twine
+        run: python -m twine check --strict dist/*
+
+      - name: Upload built distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+
+  publish:
+    name: Publish to PyPI (Trusted Publishing)
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/weightsentry
+    permissions:
+      id-token: write
+    steps:
+      - name: Download built distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+
+      - name: Publish package distributions to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
