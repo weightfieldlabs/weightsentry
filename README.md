@@ -1,12 +1,19 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/weightfieldlabs/weightsentry/main/assets/weightsentry-banner.png" alt="WeightSentry supply-chain gate for local AI models" width="100%" />
+  <img src="https://raw.githubusercontent.com/weightfieldlabs/weightsentry/main/assets/weightsentry-banner.png" alt="WeightSentry: a model file with its hiding spots in copper and the gates L0 to L3 in blue around it. Stop poisoned local AI models before a single byte runs." width="100%" />
+</p>
+
+<p align="center">
+  <a href="https://pypi.org/project/weightsentry/"><img src="https://img.shields.io/pypi/v/weightsentry?style=flat-square&label=pypi&labelColor=141B26&color=E8762E" alt="PyPI version" /></a>
+  <img src="https://img.shields.io/badge/python-3.10%2B-E8762E?style=flat-square&labelColor=141B26" alt="Python 3.10 or newer" />
+  <img src="https://img.shields.io/badge/core%20deps-0-7FB2E5?style=flat-square&labelColor=141B26" alt="Zero core dependencies" />
+  <a href="https://github.com/weightfieldlabs/weightsentry/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-7FB2E5?style=flat-square&labelColor=141B26" alt="MIT License" /></a>
 </p>
 
 # WeightSentry
 
 WeightSentry inspects local and Hugging Face model files before an inference server or agent loads them. It checks GGUF, Safetensors, PyTorch and Pickle checkpoints, Jinja2 chat templates, config files, tokenizers, and SwiGLU MLP weights.
 
-Read the launch posts in [English](docs/blog/introducing-weightsentry-en.md) and [German](docs/blog/introducing-weightsentry-de.md). An interactive slide walkthrough in German is in [`docs/deck/weightsentry-walkthrough.html`](docs/deck/weightsentry-walkthrough.html). Open that file in a browser with network access because it loads Reveal.js and Anime.js from the jsDelivr CDN.
+Read the launch article on the Weightfield Labs website in [English](https://www.weightfieldlabs.com/en/blog/weightsentry/) and [German](https://www.weightfieldlabs.com/blog/weightsentry/).
 
 Core properties:
 
@@ -15,9 +22,20 @@ Core properties:
 - Every command fails closed with deterministic exit codes. Code `0` means `PASS`, code `1` means `REVIEW`, and code `2` means `BLOCKED` or error.
 - Passing `--json` restricts `stdout` to valid JSON.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/weightfieldlabs/weightsentry/main/assets/01-local-ai-attack-surface.png" alt="The four hidden attack surfaces of a local AI model: hub blindspots, hiding spots in the binary container, poisoned chat templates, and weight-space backdoors in the last SwiGLU layer." width="100%" />
+</p>
+
 ---
 
 ## Architecture
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/weightfieldlabs/weightsentry/main/assets/02-weightsentry-defense-layers.png" alt="WeightSentry defense-in-depth pipeline: L0 remote pre-download, L1 binary and container gate, L2 template pin and intake, L3 Lazarus weight X-ray, L4 capability isolation, L5 continuous trust ledger." width="100%" />
+</p>
+
+<details>
+<summary>Text version of the defense layers</summary>
 
 ```text
 +------------------------------------------------------------------------------+
@@ -66,6 +84,8 @@ Core properties:
 |     Flags silent re-uploads, post-intake edits, and missing files.           |
 +------------------------------------------------------------------------------+
 ```
+
+</details>
 
 ---
 

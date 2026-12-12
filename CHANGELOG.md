@@ -2,6 +2,15 @@
 
 All notable changes to WeightSentry. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Docs
+
+- Banner and README figures use the new Feldnacht design of the Weightfield Labs website: slate background, copper for threats, blue for the gates. The figures now live in `assets/`.
+- The README shows the four attack surfaces and the defense layers as images. The ASCII architecture stays as a collapsible text version.
+- Removed the launch posts in `docs/blog/`. The article lives on the Weightfield Labs website ([English](https://www.weightfieldlabs.com/en/blog/weightsentry/), [German](https://www.weightfieldlabs.com/blog/weightsentry/)), and the README links there. The attack-surface figure follows the fact-checked wording of the posts.
+- Removed the Reveal.js slide walkthrough in `docs/deck/`. It used the old design and loaded Reveal.js and Anime.js from a CDN. The launch article covers the same content.
+
 ## [0.2.0] – 2026-12-09
 
 ### Security fixes (fail-open paths closed)
