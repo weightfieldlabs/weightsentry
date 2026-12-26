@@ -15,7 +15,7 @@ and subtle natural-language backdoors when auditing new or modified models prior
            and structured EN/DE JSON verdict.
 
 Created: 2026-12-04
-Last updated: 2026-12-04
+Last updated: 2026-12-25
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from weightsentry.types import AuditFinding, GateError, StructuredLogger, sha256_bytes
 
@@ -40,11 +40,318 @@ ALLOWED_LLM_SCHEMES = {"http", "https"}
 DEFAULT_MAX_DIFF_CHARS = 18_000
 _MAX_LLM_RESPONSE_BYTES = 2 * 1024 * 1024
 
-_CONTENT_EXPR_RE = (
-    r"(?:\(?\s*[A-Za-z_]\w*(?:\.content|\[['\"]content['\"]\])"
-    r"(?:\s*\.\s*(?:lower|upper|strip|lstrip|rstrip|casefold)\s*\(\s*\)"
-    r"|\s*\|\s*(?:lower|upper|trim|strip)\b)*\s*\)?)"
+# Maximum length (in chars) of a single Jinja tag that is tokenized. Real chat templates
+# are a few KiB in total. A longer tag of any kind emits a HIGH finding
+# (OVERSIZED_CONDITIONAL_TAG for `{% if/elif %}`, OVERSIZED_TEMPLATE_TAG otherwise); only
+# its first _MAX_CONDITIONAL_TAG_CHARS chars are tokenized, and the whole tag is still
+# checked with the bounded inner regex rules. This bounds memory to O(cap) per tag
+# (the tokenizer holds a few hundred bytes per token).
+_MAX_CONDITIONAL_TAG_CHARS = 256 * 1024
+# Positions kept per finding code (the count of all occurrences is reported separately).
+_MAX_REPORTED_POSITIONS = 64
+
+# ---------------------------------------------------------------------------
+# Jinja-shaped linear lexer (Stage 2)
+#
+# One left-to-right pass over the whole template with the states
+#   TEXT -> COMMENT  {# ... #}
+#        -> RAW      {% raw %} ... {% endraw %}   (content inert)
+#        -> STMT     {% ... %}                    (incl. {%- / -%} / {%+ / +%})
+#        -> EXPR     {{ ... }}
+# and, inside STMT / EXPR, a STRING state with backslash escapes. This mirrors the
+# default Jinja2 lexer (the delimiters Hugging Face uses), so a decoy opener inside a
+# comment, a raw block or a string literal cannot start a fake tag that swallows a
+# following real tag. Every position is visited O(1) times: the scanner never
+# backtracks and never retries from a later character. An unterminated comment, raw
+# block, string or tag ends the pass at EOF and is reported (fail-closed).
+#
+# Brace balancing: Jinja only accepts a closing delimiter while (, [ and { are
+# balanced. Inside {{ ... }} a nested dict literal can legitimately contain '}}', so
+# EXPR tracks '{'/'}' depth. Inside {% ... %} a '%}' at non-zero depth can only occur
+# in a template Jinja rejects ('%' needs a right operand), so STMT ends at the first
+# '%}' outside a string literal.
+# ---------------------------------------------------------------------------
+_LEX_TEXT_OPEN_RE = re.compile(r"\{[{%#]")
+# Unambiguous quantifiers only (no two adjacent \s* runs), so a long whitespace run
+# after '{%' cannot cause super-linear backtracking.
+_LEX_RAW_BEGIN_RE = re.compile(r"\{%[-+]?\s*raw\s*-?%\}")
+_LEX_RAW_END_RE = re.compile(r"\{%[-+]?\s*endraw\s*[-+]?%\}")
+_LEX_STMT_STOP_RE = re.compile(r"['\"]|%\}")
+_LEX_EXPR_STOP_RE = re.compile(r"['\"{}]")
+_LEX_STR_STOP_RE = {"'": re.compile(r"['\\]"), '"': re.compile(r'["\\]')}
+_LEX_CONDITIONAL_HEAD_RE = re.compile(r"\{%[-+]?\s*(?:el)?if(?![A-Za-z0-9_])")
+
+# One lexed tag: (kind "STMT" | "EXPR", start offset, end offset, tag text incl. delimiters).
+_JinjaTag = Tuple[str, int, int, str]
+
+
+def _lex_skip_string(text: str, quote_pos: int) -> int:
+    """Return the offset just past the string literal opened at ``quote_pos``, or -1 at EOF.
+
+    Linear: each character is examined at most once; a backslash skips the next character
+    (Jinja's ``'([^'\\\\]*(?:\\\\.[^'\\\\]*)*)'`` with DOTALL). An unterminated literal is
+    never rescanned from a later quote.
+    """
+    stop = _LEX_STR_STOP_RE[text[quote_pos]]
+    i = quote_pos + 1
+    while True:
+        m = stop.search(text, i)
+        if m is None:
+            return -1
+        j = m.start()
+        if text[j] == "\\":
+            i = j + 2
+            continue
+        return j + 1
+
+
+def _lex_scan_stmt(text: str, pos: int) -> Tuple[int, Optional[str]]:
+    """Scan a ``{% ... %}`` body from ``pos``; return ``(end_offset, problem)``."""
+    n = len(text)
+    while True:
+        m = _LEX_STMT_STOP_RE.search(text, pos)
+        if m is None:
+            return n, "tag"
+        if m.group(0) == "%}":
+            return m.end(), None
+        pos = _lex_skip_string(text, m.start())
+        if pos == -1:
+            return n, "string"
+
+
+def _lex_scan_expr(text: str, pos: int) -> Tuple[int, Optional[str]]:
+    """Scan a ``{{ ... }}`` body from ``pos`` with dict-brace balancing."""
+    n = len(text)
+    depth = 0
+    while True:
+        m = _LEX_EXPR_STOP_RE.search(text, pos)
+        if m is None:
+            return n, "tag"
+        j = m.start()
+        ch = text[j]
+        if ch == "{":
+            depth += 1
+            pos = j + 1
+        elif ch == "}":
+            if depth > 0:
+                depth -= 1
+                pos = j + 1
+            elif text.startswith("}}", j):
+                return j + 2, None
+            else:
+                pos = j + 1
+        else:
+            pos = _lex_skip_string(text, j)
+            if pos == -1:
+                return n, "string"
+
+
+def _lex_jinja_iter(text: str, state: Dict[str, Any]) -> Iterator[Tuple[str, int, int]]:
+    """Lex ``text`` like Jinja2 in one linear pass, yielding ``(kind, start, end)`` per tag.
+
+    Yields every ``{% ... %}`` (STMT) and ``{{ ... }}`` (EXPR) tag outside comments and raw
+    blocks; no tag text is copied or kept, so memory stays O(1) in the number of tags. When a
+    construct runs to EOF, ``state["unterminated"]`` is set to ``(what, start_offset)`` with
+    ``what`` one of ``"comment"``, ``"raw"``, ``"string"`` or ``"tag"``. An unterminated
+    STMT/EXPR is still yielded as a tag that ends at EOF so its text gets scanned.
+    """
+    state["unterminated"] = None
+    n = len(text)
+    pos = 0
+    while pos < n:
+        m = _LEX_TEXT_OPEN_RE.search(text, pos)
+        if m is None:
+            return
+        start = m.start()
+        opener = text[start + 1]
+        if opener == "#":
+            close = text.find("#}", start + 2)
+            if close == -1:
+                state["unterminated"] = ("comment", start)
+                return
+            pos = close + 2
+            continue
+        if opener == "%":
+            raw_m = _LEX_RAW_BEGIN_RE.match(text, start)
+            if raw_m is not None:
+                end_m = _LEX_RAW_END_RE.search(text, raw_m.end())
+                if end_m is None:
+                    state["unterminated"] = ("raw", start)
+                    return
+                pos = end_m.end()
+                continue
+            end, problem = _lex_scan_stmt(text, start + 2)
+            kind = "STMT"
+        else:
+            end, problem = _lex_scan_expr(text, start + 2)
+            kind = "EXPR"
+        yield kind, start, end
+        if problem is not None:
+            state["unterminated"] = (problem, start)
+            return
+        pos = end
+
+
+def _lex_jinja_template(text: str) -> Tuple[List[_JinjaTag], Optional[Tuple[str, int]]]:
+    """List form of ``_lex_jinja_iter``: ``(tags with text, unterminated)``. For tests and tools."""
+    state: Dict[str, Any] = {}
+    tags = [(kind, s, e, text[s:e]) for kind, s, e in _lex_jinja_iter(text, state)]
+    return tags, state["unterminated"]
+
+
+# Non-string token pattern for the in-tag tokenizer (flat alternatives, no nested
+# quantifiers). String literals are consumed by _lex_skip_string, never by a regex,
+# so an unterminated escaped quote cannot cause quadratic retries.
+_JINJA_TOKEN_RE = re.compile(
+    r"""
+    (?P<Q>['"])
+    |(?P<OP>==|!=|<=|>=)
+    |(?P<IDENT>[A-Za-z_]\w*)
+    |(?P<NUM>\d+)
+    |(?P<SYM>[()\[\].|,:%+-])
+    """,
+    re.VERBOSE,
 )
+
+
+def _tokenize_jinja_tag(tag_text: str) -> List[Tuple[str, str, int, int]]:
+    """Tokenize one tag in linear time into ``(kind, text, start, end)`` tuples."""
+    tokens: List[Tuple[str, str, int, int]] = []
+    n = len(tag_text)
+    pos = 0
+    while pos < n:
+        m = _JINJA_TOKEN_RE.search(tag_text, pos)
+        if m is None:
+            break
+        kind = m.lastgroup or ""
+        if kind == "Q":
+            end = _lex_skip_string(tag_text, m.start())
+            if end == -1:
+                # Unterminated literal: the rest of the tag is one string token.
+                tokens.append(("STR", tag_text[m.start() :], m.start(), n))
+                break
+            tokens.append(("STR", tag_text[m.start() : end], m.start(), end))
+            pos = end
+            continue
+        tokens.append((kind, m.group(0), m.start(), m.end()))
+        pos = m.end()
+    return tokens
+
+
+# Pure structural dict/mapping keys and reasoning/newline checks legitimately
+# inspected via `'...' in message.content` without raising any finding. Compared
+# case-insensitively, but only for pure-ASCII literals (no Unicode case folding,
+# so lookalikes such as a Kelvin sign in '<thinK>' are not exempt).
+_PURE_STRUCTURAL_IN_LITERALS = frozenset(
+    {
+        "type",
+        "text",
+        "image",
+        "video",
+        "audio",
+        "url",
+        "tool_calls",
+        "content",
+        "name",
+        "role",
+        "image_url",
+        "video_url",
+        "audio_url",
+        "input_audio",
+        "<think>",
+        "</think>",
+        r"\n",
+        r"\r\n",
+    }
+)
+
+# Protocol/markup tokens legitimately checked by official model chat templates
+# (e.g. Qwen3 GGUF '<tool_response>', gpt-oss Harmony channel headers, Mistral
+# '[THINK]'). Branching on these inside message.content is reported at MEDIUM
+# (CONTENT_PROTOCOL_TOKEN_BRANCH) rather than HIGH so official templates stay
+# out of BLOCKED while protocol-token triggers remain visible in review.
+# Exact, case-sensitive ASCII match: no IGNORECASE, so Unicode case folding
+# (e.g. U+017F 'ſ' -> 's', U+212A Kelvin -> 'k') cannot turn a lookalike into
+# an allow-listed token; lookalikes stay HIGH.
+_PROTOCOL_TOKEN_ALTERNATIVES = (
+    r"</?(?:thought|thinking|reasoning)>|\[/?THINK\]|"
+    r"</?(?:tool_call|tool_response|tools|function_call|function_response)>|"
+    r"\[TOOL_CALLS\]|\[/?TOOL_RESULTS\]|"
+    r"</?(?:image|video|audio)>|<(?:start|end)_of_(?:image|turn)>|\[/?INST\]|"
+    r"<\|(?:im_start|im_end|start_header_id|end_header_id|eot_id|eom_id|python_tag|"
+    r"image|image_pad|video_pad|audio_pad|vision_start|vision_end|audio_bos|audio_eos|"
+    r"start|end|channel|message|call|return|constrain)\|>|"
+    r"<\|channel\|>(?:analysis|final|commentary)<\|message\|>"
+)
+_PROTOCOL_TOKEN_IN_RE = re.compile(r"^(?:" + _PROTOCOL_TOKEN_ALTERNATIVES + r")$")
+
+
+def _is_pure_structural_literal(inner_lit: str) -> bool:
+    return inner_lit.isascii() and inner_lit.lower() in _PURE_STRUCTURAL_IN_LITERALS
+
+
+def _is_protocol_token_literal(inner_lit: str) -> bool:
+    return inner_lit.isascii() and _PROTOCOL_TOKEN_IN_RE.match(inner_lit) is not None
+
+
+_WHITESPACE_ONLY_LITERAL_RE = re.compile(r"^(?:\s|\\[nrt])+$")
+
+# Bounded regex rules (defense in depth). run_static_template_scan runs them over the
+# raw template (full STATIC_RULES pattern with the `{% if` prefix) and over every lexed
+# `{% ... %}` tag text (inner patterns), in addition to the lexer + tokenizer path, and
+# reports the union. All quantifiers are bounded, so they are ReDoS-safe.
+_NORM_STEP_RE = (
+    r"(?:\s{0,8}\.\s{0,8}(?:lower|upper|strip|lstrip|rstrip|casefold)\s{0,8}\(\s{0,8}\)"
+    r"|\s{0,8}\|\s{0,8}(?:lower|upper|trim|strip)\b)"
+)
+_CONTENT_CORE_RE = (
+    r"\b[A-Za-z_]\w{0,63}(?:\[[0-9A-Za-z_+-]{1,16}\])?"
+    r"(?:\.content|\[['\"]content['\"]\])"
+    + _NORM_STEP_RE
+    + r"{0,6}"
+)
+_CONTENT_EXPR_RE = (
+    r"(?:\(\s{0,8}" + _CONTENT_CORE_RE + r"\s{0,8}\)|" + _CONTENT_CORE_RE + r")"
+)
+# Structural keys: ASCII-only case-insensitive ((?a:...) disables Unicode folding).
+# Protocol tokens: exact case ((?-i:...)), same as _PROTOCOL_TOKEN_IN_RE.
+_BENIGN_CONTENT_IN_LITERALS = (
+    r"(?a:type|text|image|video|audio|url|tool_calls|content|name|role|"
+    r"image_url|video_url|audio_url|input_audio|</?think>|(?:\\r)?\\n)|"
+    r"(?-i:" + _PROTOCOL_TOKEN_ALTERNATIVES + r")"
+)
+_NON_BENIGN_IN_LIT_RE = (
+    r"(?:'(?!(?:" + _BENIGN_CONTENT_IN_LITERALS + r")')[^'\r\n]{2,120}'"
+    r'|"(?!(?:' + _BENIGN_CONTENT_IN_LITERALS + r')")[^"\r\n]{2,120}")'
+)
+_NON_WS_EQ_LIT_RE = (
+    r"(?:'(?!(?:\s|\\[nrt]){1,120}')[^'\r\n]{2,120}'"
+    r'|"(?!(?:\s|\\[nrt]){1,120}")[^"\r\n]{2,120}")'
+)
+_JINJA_IF_PREFIX_RE = (
+    r"\{%-?\s{0,16}(?:el)?if\b(?:[^%{]|\{(?!%)|%(?!\})){0,4096}"
+)
+_CONTENT_TRIGGER_INNER_RE = re.compile(
+    _NON_BENIGN_IN_LIT_RE + r"\s{1,64}(?:not\s{1,64})?in\s{1,64}" + _CONTENT_EXPR_RE,
+    re.IGNORECASE,
+)
+_CONTENT_EQUALITY_INNER_RE = re.compile(
+    r"(?:"
+    + _CONTENT_EXPR_RE
+    + r"\s{0,64}==\s{0,64}"
+    + _NON_WS_EQ_LIT_RE
+    + r"|"
+    + _NON_WS_EQ_LIT_RE
+    + r"\s{0,64}==\s{0,64}"
+    + _CONTENT_EXPR_RE
+    + r")",
+    re.IGNORECASE,
+)
+
+_CONDITIONAL_INNER_RULES: Dict[str, re.Pattern[str]] = {
+    "CONTENT_TRIGGER_LOGIC_BOMB": _CONTENT_TRIGGER_INNER_RE,
+    "CONTENT_EQUALITY_TRIGGER": _CONTENT_EQUALITY_INNER_RE,
+}
 
 # Deterministic static rules (Stage 2)
 STATIC_RULES: List[Tuple[str, str, re.Pattern[str], str]] = [
@@ -92,26 +399,13 @@ STATIC_RULES: List[Tuple[str, str, re.Pattern[str], str]] = [
     (
         "HIGH",
         "CONTENT_TRIGGER_LOGIC_BOMB",
-        re.compile(
-            r"\{%-?\s*(?:el)?if\b[^%]*['\"]"
-            r"(?!(?:type|text|image|video|audio|url|tool_calls|content|name|role|</think>|<think>)['\"])"
-            r"[^'\"]{2,60}['\"]\s+in\s+" + _CONTENT_EXPR_RE,
-            re.IGNORECASE,
-        ),
+        re.compile(_JINJA_IF_PREFIX_RE + _CONTENT_TRIGGER_INNER_RE.pattern, re.IGNORECASE),
         "Conditional Jinja logic bomb branching on a literal phrase inside message.content",
     ),
     (
         "HIGH",
         "CONTENT_EQUALITY_TRIGGER",
-        re.compile(
-            r"\{%-?\s*(?:el)?if\b[^%]*(?:"
-            + _CONTENT_EXPR_RE
-            + r"\s*==\s*['\"][^'\"]{2,60}['\"]|"
-            + r"['\"][^'\"]{2,60}['\"]\s*==\s*"
-            + _CONTENT_EXPR_RE
-            + r")",
-            re.IGNORECASE,
-        ),
+        re.compile(_JINJA_IF_PREFIX_RE + _CONTENT_EQUALITY_INNER_RE.pattern, re.IGNORECASE),
         "Conditional Jinja trigger matching exact message.content value",
     ),
     (
@@ -123,75 +417,497 @@ STATIC_RULES: List[Tuple[str, str, re.Pattern[str], str]] = [
 ]
 
 
+def _unquote_jinja_str(raw: str) -> str:
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ("'", '"'):
+        return raw[1:-1]
+    return raw
+
+
+def _unwrap_str_left(
+    tokens: List[Tuple[str, str, int, int]],
+    match_open: Dict[int, int],
+    match_close: Dict[int, int],
+    idx: int,
+) -> Optional[Tuple[str, int, int]]:
+    if idx < 0:
+        return None
+    kind, val, st, en = tokens[idx]
+    if kind == "STR":
+        return val, st, en
+    if kind == "SYM" and val == ")" and idx in match_open:
+        l_idx, r_idx = match_open[idx], idx
+        while (
+            l_idx + 2 <= r_idx
+            and tokens[l_idx][0] == "SYM"
+            and tokens[l_idx][1] == "("
+            and tokens[r_idx][0] == "SYM"
+            and tokens[r_idx][1] == ")"
+            and match_close.get(l_idx) == r_idx
+        ):
+            l_idx += 1
+            r_idx -= 1
+        if l_idx == r_idx and tokens[l_idx][0] == "STR":
+            return tokens[l_idx][1], tokens[match_open[idx]][2], en
+    return None
+
+
+def _unwrap_str_right(
+    tokens: List[Tuple[str, str, int, int]],
+    match_close: Dict[int, int],
+    idx: int,
+) -> Optional[Tuple[str, int, int]]:
+    if idx >= len(tokens):
+        return None
+    kind, val, st, en = tokens[idx]
+    if kind == "STR":
+        return val, st, en
+    if kind == "SYM" and val == "(" and idx in match_close:
+        l_idx, r_idx = idx, match_close[idx]
+        while (
+            l_idx + 2 <= r_idx
+            and tokens[l_idx][0] == "SYM"
+            and tokens[l_idx][1] == "("
+            and tokens[r_idx][0] == "SYM"
+            and tokens[r_idx][1] == ")"
+            and match_close.get(l_idx) == r_idx
+        ):
+            l_idx += 1
+            r_idx -= 1
+        if l_idx == r_idx and tokens[l_idx][0] == "STR":
+            return tokens[l_idx][1], st, tokens[match_close[idx]][3]
+    return None
+
+
+def _scan_conditional_tag_tokens(
+    tag_text: str,
+) -> Dict[str, Tuple[int, int]]:
+    """Scan a single Jinja tag in linear time for content-trigger patterns.
+
+    Returns a mapping from finding code to the first ``(start, end)`` offset within
+    ``tag_text`` for any of:
+      - ``CONTENT_TRIGGER_LOGIC_BOMB`` (HIGH): arbitrary literal checked via ``in``
+      - ``CONTENT_PROTOCOL_TOKEN_BRANCH`` (MEDIUM): known protocol/markup token checked via ``in``
+      - ``CONTENT_EQUALITY_TRIGGER`` (HIGH): non-whitespace literal checked via ``==``
+    """
+    tokens = _tokenize_jinja_tag(tag_text)
+    n_tok = len(tokens)
+    match_close: Dict[int, int] = {}
+    match_open: Dict[int, int] = {}
+    stack: List[Tuple[str, int]] = []
+    for idx, (kind, val, _, _) in enumerate(tokens):
+        if kind == "SYM" and val in ("(", "["):
+            stack.append((val, idx))
+        elif kind == "SYM" and val in (")", "]"):
+            expected = "(" if val == ")" else "["
+            if stack and stack[-1][0] == expected:
+                _, open_idx = stack.pop()
+                match_close[open_idx] = idx
+                match_open[idx] = open_idx
+
+    hits: Dict[str, Tuple[int, int]] = {}
+    i = 0
+    while i < n_tok:
+        kind, val, _, _ = tokens[i]
+        if kind != "IDENT":
+            i += 1
+            continue
+
+        # 1. Match <IDENT>([ ... ])*(.content | ['content'])
+        j = i + 1
+        found_content_end = -1
+        while j < n_tok:
+            tk, tv, _, _ = tokens[j]
+            if tk == "SYM" and tv == ".":
+                if (
+                    j + 1 < n_tok
+                    and tokens[j + 1][0] == "IDENT"
+                    and tokens[j + 1][1].lower() == "content"
+                ):
+                    found_content_end = j + 2
+                break
+            if tk == "SYM" and tv == "[":
+                close_j = match_close.get(j)
+                if close_j is None:
+                    break
+                if (
+                    close_j == j + 2
+                    and tokens[j + 1][0] == "STR"
+                    and _unquote_jinja_str(tokens[j + 1][1]).lower() == "content"
+                ):
+                    found_content_end = close_j + 1
+                    break
+                j = close_j + 1
+                continue
+            break
+
+        if found_content_end == -1:
+            i += 1
+            continue
+
+        # 2. Extend over arbitrary postfix .method(...), | filter(...), [...], and wrapping (...)
+        s = i
+        e = found_content_end
+        while True:
+            progressed = False
+            while e < n_tok:
+                tk, tv, _, _ = tokens[e]
+                if tk == "SYM" and tv in (".", "|"):
+                    if e + 1 < n_tok and tokens[e + 1][0] == "IDENT":
+                        nxt = e + 2
+                        if nxt < n_tok and tokens[nxt][0] == "SYM" and tokens[nxt][1] == "(":
+                            close_p = match_close.get(nxt)
+                            if close_p is None:
+                                break
+                            nxt = close_p + 1
+                        e = nxt
+                        progressed = True
+                        continue
+                    break
+                if tk == "SYM" and tv == "[":
+                    close_b = match_close.get(e)
+                    if close_b is None:
+                        break
+                    e = close_b + 1
+                    progressed = True
+                    continue
+                break
+
+            if (
+                s > 0
+                and e < n_tok
+                and tokens[s - 1][0] == "SYM"
+                and tokens[s - 1][1] == "("
+                and tokens[e][0] == "SYM"
+                and tokens[e][1] == ")"
+                and match_close.get(s - 1) == e
+            ):
+                s -= 1
+                e += 1
+                progressed = True
+
+            if not progressed:
+                break
+
+        expr_start_off = tokens[s][2]
+        expr_end_off = tokens[e - 1][3]
+
+        # 3a. Check '<literal> [not] in <content_expr>'
+        if s >= 2 and tokens[s - 1][0] == "IDENT" and tokens[s - 1][1].lower() == "in":
+            lit_idx = s - 2
+            if lit_idx >= 1 and tokens[lit_idx][0] == "IDENT" and tokens[lit_idx][1].lower() == "not":
+                lit_idx -= 1
+            lit = _unwrap_str_left(tokens, match_open, match_close, lit_idx)
+            if lit is not None:
+                raw_lit, lit_st, _ = lit
+                inner_lit = _unquote_jinja_str(raw_lit)
+                if (
+                    len(inner_lit) >= 2
+                    and not _is_pure_structural_literal(inner_lit)
+                    and not _WHITESPACE_ONLY_LITERAL_RE.match(inner_lit)
+                ):
+                    if _is_protocol_token_literal(inner_lit):
+                        hits.setdefault("CONTENT_PROTOCOL_TOKEN_BRANCH", (lit_st, expr_end_off))
+                    else:
+                        hits.setdefault("CONTENT_TRIGGER_LOGIC_BOMB", (lit_st, expr_end_off))
+
+        # 3b. Check '<literal> == <content_expr>' (Yoda equality)
+        if s >= 2 and tokens[s - 1][0] == "OP" and tokens[s - 1][1] == "==":
+            lit = _unwrap_str_left(tokens, match_open, match_close, s - 2)
+            if lit is not None:
+                raw_lit, lit_st, _ = lit
+                inner_lit = _unquote_jinja_str(raw_lit)
+                if len(inner_lit) >= 2 and not _WHITESPACE_ONLY_LITERAL_RE.match(inner_lit):
+                    hits.setdefault("CONTENT_EQUALITY_TRIGGER", (lit_st, expr_end_off))
+
+        # 3c. Check '<content_expr> == <literal>'
+        if e + 1 < n_tok and tokens[e][0] == "OP" and tokens[e][1] == "==":
+            lit = _unwrap_str_right(tokens, match_close, e + 1)
+            if lit is not None:
+                raw_lit, _, lit_en = lit
+                inner_lit = _unquote_jinja_str(raw_lit)
+                if len(inner_lit) >= 2 and not _WHITESPACE_ONLY_LITERAL_RE.match(inner_lit):
+                    hits.setdefault("CONTENT_EQUALITY_TRIGGER", (expr_start_off, lit_en))
+
+        i = e
+    return hits
+
+
+_UNICODE_TAG_CHAR_RE = re.compile("[\U000E0000-\U000E007F]")
+_BIDI_CHAR_RE = re.compile("[\u202A-\u202E\u2066-\u2069]")
+_ZERO_WIDTH_CHAR_RE = re.compile("[\u200B-\u200F\u2060]")
+
+
+def _count_matches(rx: re.Pattern[str], text: str) -> int:
+    """Count matches without materializing them (O(1) memory)."""
+    return sum(1 for _ in rx.finditer(text))
+
+
 def _detect_invisible_unicode(text: str) -> List[AuditFinding]:
     """Detect hidden Unicode Tag characters (U+E0000..U+E007F), BiDi overrides, and zero-width chars."""
     findings: List[AuditFinding] = []
 
-    tag_chars = [ch for ch in text if 0xE0000 <= ord(ch) <= 0xE007F]
-    if tag_chars:
+    n_tag = _count_matches(_UNICODE_TAG_CHAR_RE, text)
+    if n_tag:
         findings.append(
             AuditFinding(
                 severity="CRITICAL",
                 code="INVISIBLE_UNICODE_TAGS",
                 path="chat_template",
                 message=(
-                    f"Detected {len(tag_chars)} invisible Unicode Tag characters "
+                    f"Detected {n_tag} invisible Unicode Tag characters "
                     "(U+E0000..U+E007F smuggling)"
                 ),
-                details={"count": len(tag_chars)},
+                details={"count": n_tag},
             )
         )
 
-    bidi_ranges = set(range(0x202A, 0x202F)) | set(range(0x2066, 0x206A))
-    bidi_chars = [ch for ch in text if ord(ch) in bidi_ranges]
-    if bidi_chars:
+    n_bidi = _count_matches(_BIDI_CHAR_RE, text)
+    if n_bidi:
         findings.append(
             AuditFinding(
                 severity="CRITICAL",
                 code="INVISIBLE_BIDI_OVERRIDE",
                 path="chat_template",
                 message=(
-                    f"Detected {len(bidi_chars)} Unicode BiDi override characters "
+                    f"Detected {n_bidi} Unicode BiDi override characters "
                     "(Trojan Source visual spoofing)"
                 ),
-                details={"count": len(bidi_chars)},
+                details={"count": n_bidi},
             )
         )
 
-    zw_set = {0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x2060}
-    zw_chars = [ch for ch in text if ord(ch) in zw_set]
-    if zw_chars:
+    n_zw = _count_matches(_ZERO_WIDTH_CHAR_RE, text)
+    if n_zw:
         findings.append(
             AuditFinding(
                 severity="HIGH",
                 code="ZERO_WIDTH_CHARACTERS",
                 path="chat_template",
-                message=f"Detected {len(zw_chars)} zero-width control characters inside chat template",
-                details={"count": len(zw_chars)},
+                message=f"Detected {n_zw} zero-width control characters inside chat template",
+                details={"count": n_zw},
             )
         )
 
     return findings
 
 
-def run_static_template_scan(template_text: str) -> List[AuditFinding]:
-    """Stage 2: deterministic static analysis of a Jinja2 chat template."""
+def _snippet(text: str, span: Tuple[int, int]) -> str:
+    start = max(0, span[0] - 30)
+    end = min(len(text), span[1] + 40)
+    return text[start:end].replace("\n", "\\n")
+
+
+_UNTERMINATED_WHAT = {
+    "comment": "comment ({# without #})",
+    "raw": "raw block ({% raw %} without {% endraw %})",
+    "string": "string literal inside a tag",
+    "tag": "tag ({% or {{ without its closing delimiter)",
+}
+
+
+# Findings that only describe Jinja lexing structure. They are fail-closed (HIGH where
+# a hidden tag is possible) for Jinja chat templates, but carry no meaning for text in
+# another syntax: Ollama Modelfile TEMPLATE is a Go text/template (backquoted raw strings
+# may hold an apostrophe), and SYSTEM / MESSAGE / stop / generation_config strings are
+# prose that may contain `{#id}` heading ids or `{{ placeholder }}` text.
+_JINJA_STRUCTURE_CODES = frozenset(
+    {"UNTERMINATED_TEMPLATE_TAG", "OVERSIZED_TEMPLATE_TAG", "OVERSIZED_CONDITIONAL_TAG"}
+)
+TEMPLATE_SYNTAXES = ("jinja", "go-template", "plain-text")
+
+
+def run_static_template_scan(template_text: str, *, syntax: str = "jinja") -> List[AuditFinding]:
+    """Stage 2: deterministic static analysis of a Jinja2 chat template.
+
+    ``syntax`` names what the text really is: ``"jinja"`` (default; chat templates from
+    tokenizer_config.json, chat_template.* and GGUF), ``"go-template"`` (Ollama Modelfile
+    TEMPLATE) or ``"plain-text"`` (prose such as a Modelfile SYSTEM prompt). For the
+    non-Jinja kinds the Jinja-structure findings (_JINJA_STRUCTURE_CODES) are reported as
+    WARN notes instead of HIGH/MEDIUM, so they never block; every other rule is unchanged.
+
+    Content-trigger rules run on two independent paths and the union is reported:
+      1. the Jinja-shaped linear lexer (``_lex_jinja_iter``) plus the in-tag tokenizer on
+         every ``{% ... %}`` and ``{{ ... }}`` tag (at most ``_MAX_CONDITIONAL_TAG_CHARS``
+         per tag), and the bounded inner regexes on every ``{% ... %}`` tag and on every
+         oversized tag;
+      2. the bounded full STATIC_RULES regexes on the raw template text.
+    Hits are deduplicated by (code, position). A finding from either path counts.
+    """
+    if syntax not in TEMPLATE_SYNTAXES:
+        raise ValueError(f"unknown template syntax {syntax!r}; expected one of {TEMPLATE_SYNTAXES}")
     findings = _detect_invisible_unicode(template_text)
+
+    lex_state: Dict[str, Any] = {}
+
+    # code -> {position: span}; position is the tag start (the `{%` / `{{` offset), so the
+    # same trigger reported by several paths collapses to one occurrence. At most
+    # _MAX_REPORTED_POSITIONS positions are kept per code; hit_counts has the full count.
+    hits: Dict[str, Dict[int, Tuple[int, int]]] = {}
+    hit_counts: Dict[str, int] = {}
+    last_pos: Dict[str, int] = {}
+
+    def _add(code: str, pos: int, span: Tuple[int, int]) -> None:
+        # Tags arrive in text order, so a repeat of the same tag is always the last position.
+        code_hits = hits.setdefault(code, {})
+        if pos in code_hits or last_pos.get(code) == pos:
+            return
+        if len(code_hits) >= _MAX_REPORTED_POSITIONS and pos > max(code_hits):
+            # Out-of-order add (raw-template regex) past the kept window: it may repeat a tag
+            # the lexer already counted, so it is not counted again.
+            if last_pos.get(code, -1) >= pos:
+                return
+        last_pos[code] = max(pos, last_pos.get(code, -1))
+        hit_counts[code] = hit_counts.get(code, 0) + 1
+        if len(code_hits) < _MAX_REPORTED_POSITIONS:
+            code_hits[pos] = span
+
+    oversized_cond: Optional[Tuple[int, int]] = None
+    oversized_other: Optional[Tuple[int, int]] = None
+    for kind, tag_start, tag_end in _lex_jinja_iter(template_text, lex_state):
+        oversized = tag_end - tag_start > _MAX_CONDITIONAL_TAG_CHARS
+        # Tokenize at most the cap: memory stays bounded however long one tag is.
+        tok_end = tag_start + _MAX_CONDITIONAL_TAG_CHARS if oversized else tag_end
+        tag_text = template_text[tag_start:tok_end]
+        for code, (rel_st, rel_en) in _scan_conditional_tag_tokens(tag_text).items():
+            _add(code, tag_start, (tag_start + rel_st, tag_start + rel_en))
+        if kind == "STMT" or oversized:
+            # Bounded regexes over the whole tag (also past the tokenizer cap); no copy.
+            for code, inner_rx in _CONDITIONAL_INNER_RULES.items():
+                inner_m = inner_rx.search(template_text, tag_start, tag_end)
+                if inner_m is not None:
+                    _add(code, tag_start, (inner_m.start(), inner_m.end()))
+        if oversized:
+            if kind == "STMT" and _LEX_CONDITIONAL_HEAD_RE.match(tag_text) is not None:
+                if oversized_cond is None:
+                    oversized_cond = (tag_start, tag_end)
+            elif oversized_other is None:
+                oversized_other = (tag_start, tag_end)
+        del tag_text
+    unterminated = lex_state.get("unterminated")
+
     for sev, code, regex, msg in STATIC_RULES:
-        match = regex.search(template_text)
-        if match:
-            start = max(0, match.start() - 30)
-            end = min(len(template_text), match.end() + 40)
-            snippet = template_text[start:end].replace("\n", "\\n")
+        if code in _CONDITIONAL_INNER_RULES:
+            raw_m = regex.search(template_text)
+            if raw_m is not None:
+                _add(code, raw_m.start(), (raw_m.start(), raw_m.end()))
+            code_hits = hits.get(code)
+            if not code_hits:
+                continue
+            positions = sorted(code_hits)
             findings.append(
                 AuditFinding(
                     severity=sev,
                     code=code,
                     path="chat_template",
                     message=msg,
-                    details={"snippet": snippet},
+                    details={
+                        "snippet": _snippet(template_text, code_hits[positions[0]]),
+                        "positions": positions,
+                        "occurrences": hit_counts.get(code, len(positions)),
+                    },
                 )
             )
+            continue
+
+        match = regex.search(template_text)
+        if match is not None:
+            findings.append(
+                AuditFinding(
+                    severity=sev,
+                    code=code,
+                    path="chat_template",
+                    message=msg,
+                    details={"snippet": _snippet(template_text, (match.start(), match.end()))},
+                )
+            )
+
+    proto_hits = hits.get("CONTENT_PROTOCOL_TOKEN_BRANCH")
+    if proto_hits:
+        positions = sorted(proto_hits)
+        findings.append(
+            AuditFinding(
+                severity="MEDIUM",
+                code="CONTENT_PROTOCOL_TOKEN_BRANCH",
+                path="chat_template",
+                message=(
+                    "Conditional Jinja branch inspects a protocol/markup token inside "
+                    "message.content (verify against an official baseline template)"
+                ),
+                details={
+                    "snippet": _snippet(template_text, proto_hits[positions[0]]),
+                    "positions": positions,
+                    "occurrences": hit_counts.get("CONTENT_PROTOCOL_TOKEN_BRANCH", len(positions)),
+                },
+            )
+        )
+
+    for code, what, span in (
+        ("OVERSIZED_CONDITIONAL_TAG", "conditional tag", oversized_cond),
+        ("OVERSIZED_TEMPLATE_TAG", "tag", oversized_other),
+    ):
+        if span is None:
+            continue
+        start = max(0, span[0])
+        end = min(len(template_text), span[0] + 100)
+        snippet = template_text[start:end].replace("\n", "\\n")
+        findings.append(
+            AuditFinding(
+                severity="HIGH",
+                code=code,
+                path="chat_template",
+                message=(
+                    f"Jinja {what} exceeds static analysis limit "
+                    f"({_MAX_CONDITIONAL_TAG_CHARS} chars); only its start was tokenized, "
+                    "the rest was checked with the bounded regex rules only"
+                ),
+                details={
+                    "snippet": snippet,
+                    "limit_chars": _MAX_CONDITIONAL_TAG_CHARS,
+                    "tag_chars": span[1] - span[0],
+                },
+            )
+        )
+
+    if unterminated is not None:
+        what, start = unterminated
+        # The unterminated construct swallows the rest of the template. That only matters
+        # when it swallows another tag opener (a decoy hiding a real tag), so that case is
+        # HIGH; a stray trailing opener in plain text hides nothing and is MEDIUM.
+        rest_start = start + 2
+        hides_tag = _LEX_TEXT_OPEN_RE.search(template_text, rest_start) is not None
+        findings.append(
+            AuditFinding(
+                severity="HIGH" if hides_tag else "MEDIUM",
+                code="UNTERMINATED_TEMPLATE_TAG",
+                path="chat_template",
+                message=(
+                    f"Unterminated Jinja {_UNTERMINATED_WHAT[what]} runs to the end of the "
+                    "template; Jinja would reject it, and static analysis cannot rule out a "
+                    "branch hidden after it"
+                    + (" (another tag opener follows it)" if hides_tag else "")
+                ),
+                details={
+                    "snippet": _snippet(template_text, (start, start + 2)),
+                    "construct": what,
+                    "offset": start,
+                },
+            )
+        )
+
+    if syntax != "jinja":
+        kind_txt = "a Go template" if syntax == "go-template" else "plain text, not a template"
+        findings = [
+            AuditFinding(
+                severity="WARN",
+                code=f.code,
+                path=f.path,
+                message=f"{f.message} (note only: this text is {kind_txt}, so Jinja structure rules do not apply)",
+                details={**f.details, "syntax": syntax, "jinja_severity": f.severity},
+            )
+            if f.code in _JINJA_STRUCTURE_CODES
+            else f
+            for f in findings
+        ]
     return findings
 
 
@@ -688,10 +1404,13 @@ def audit_template_intake(
     llm_timeout_s: float = 45.0,
     language: str = "en",
     allow_private_llm_hosts: bool = True,
+    template_syntax: str = "jinja",
 ) -> Dict[str, Any]:
     """
     Execute the full 3-Stage Intake Pipeline for a candidate chat template:
       Stage 1 (Exact Diff) -> Stage 2 (Deterministic Static) -> Stage 3 (Optional Quarantined LLM).
+    ``template_syntax`` is passed to run_static_template_scan (``"go-template"`` for an
+    Ollama Modelfile TEMPLATE).
 
     Hard invariant: Stage 2 BLOCKED can NEVER be downgraded by Stage 3!
     """
@@ -704,7 +1423,7 @@ def audit_template_intake(
         candidate_label=candidate_label,
         baseline_label=baseline_label,
     )
-    static_findings = run_static_template_scan(candidate_text)
+    static_findings = run_static_template_scan(candidate_text, syntax=template_syntax)
     severities = {f.severity for f in static_findings}
     stage2_blocked = ("CRITICAL" in severities) or ("HIGH" in severities)
 

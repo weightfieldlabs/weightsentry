@@ -23,6 +23,7 @@ Last updated: 2026-12-06
 from __future__ import annotations
 
 import fnmatch
+import http.client
 import io
 import ipaddress
 import json
@@ -70,6 +71,8 @@ _MAX_HEADER_LIMIT_BYTES = 512 * 1024 * 1024
 _MAX_TAIL_LIMIT_BYTES = 16 * 1024 * 1024
 _MAX_TREE_PAGES = 200
 _MAX_TREE_ENTRIES = 1_000_000
+_MAX_MODEL_CARD_JSON_BYTES = 2 * 1024 * 1024
+_BASE_MODEL_TAG_PREFIX = "base_model:"
 _LINK_NEXT_RE = re.compile(r'<([^>]+)>\s*;\s*rel\s*=\s*"?next"?', re.IGNORECASE)
 _USER_AGENT = f"weightsentry/{__version__}"
 
@@ -355,6 +358,116 @@ def _http_get_bounded(
         resp_headers = {k.lower(): v for k, v in resp.headers.items()}
         data = resp.read(max_bytes)
         return int(status), data, resp_headers
+
+
+def _extract_base_model_candidates(payload: Dict[str, Any], repo_id: str) -> List[str]:
+    """
+    Extract validated, non-self Hugging Face repo_id candidates from untrusted model card metadata.
+    All text in `cardData` and `tags` is treated strictly as untrusted data.
+    """
+    raw_cands: List[str] = []
+    card_data = payload.get("cardData")
+    if isinstance(card_data, dict):
+        bm = card_data.get("base_model")
+        if isinstance(bm, str):
+            raw_cands.append(bm.strip())
+        elif isinstance(bm, list):
+            for item in bm[:8]:
+                if isinstance(item, str):
+                    raw_cands.append(item.strip())
+
+    tags = payload.get("tags")
+    if isinstance(tags, list):
+        for tag in tags[:128]:
+            if not isinstance(tag, str) or not tag.startswith(_BASE_MODEL_TAG_PREFIX):
+                continue
+            rest = tag[len(_BASE_MODEL_TAG_PREFIX):].strip()
+            if ":" in rest:
+                rest = rest.rsplit(":", 1)[-1].strip()
+            if rest:
+                raw_cands.append(rest)
+
+    seen: set[str] = set()
+    valid: List[str] = []
+    self_lower = repo_id.lower()
+    for cand in raw_cands:
+        if not cand or cand.lower() == self_lower or cand.lower() in seen:
+            continue
+        try:
+            clean = _validate_repo_id(cand)
+        except GateError:
+            continue
+        seen.add(clean.lower())
+        valid.append(clean)
+    return valid
+
+
+def fetch_hf_base_model(
+    repo_id: str,
+    *,
+    revision: str = "main",
+    opener: Optional[urllib.request.OpenerDirector] = None,
+    headers: Optional[Dict[str, str]] = None,
+    timeout_s: float = 20.0,
+    api_base: str = "https://huggingface.co",
+    allow_custom_host: bool = False,
+) -> Tuple[Optional[str], str]:
+    """
+    Read `cardData.base_model` (or `base_model:` tags) from the Hugging Face Hub model metadata API.
+    Model card fields are uploader-controlled untrusted data: candidates are strictly validated as
+    `owner/name` repo IDs and must never be used to skip single-model checks.
+    Returns (base_repo_id_or_None, reason). Propagates SSRF GateErrors; never raises on HTTP/JSON errors.
+    """
+    repo_id = _validate_repo_id(repo_id)
+    revision = _validate_revision(revision)
+    base_url = _validate_api_base(api_base, allow_custom_host=allow_custom_host)
+    op = opener if opener is not None else _build_opener(allow_custom_host=allow_custom_host)
+    req_headers: Dict[str, str] = {"User-Agent": _USER_AGENT, "Accept": "application/json"}
+    if headers:
+        for k, v in headers.items():
+            if k.lower() != "range":
+                req_headers[k] = v
+
+    if revision == "main":
+        url = f"{base_url}/api/models/{repo_id}"
+    else:
+        quoted_rev = urllib.parse.quote(revision, safe="")
+        url = f"{base_url}/api/models/{repo_id}/revision/{quoted_rev}"
+
+    try:
+        _status, raw, _hdrs = _http_get_bounded(
+            op,
+            url,
+            max_bytes=_MAX_MODEL_CARD_JSON_BYTES + 1,
+            timeout_s=float(timeout_s),
+            headers=req_headers,
+        )
+    except GateError:
+        raise
+    except (
+        urllib.error.URLError,
+        urllib.error.HTTPError,
+        http.client.HTTPException,
+        TimeoutError,
+        OSError,
+        LookupError,
+        AttributeError,
+        ValueError,
+    ) as exc:
+        return None, f"could not read model card metadata ({exc})"
+
+    if len(raw) > _MAX_MODEL_CARD_JSON_BYTES:
+        return None, "model card metadata exceeded size limit"
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        return None, f"invalid model card metadata JSON ({exc})"
+    if not isinstance(payload, dict):
+        return None, "unexpected model card metadata format"
+    cands = _extract_base_model_candidates(payload, repo_id)
+    if not cands:
+        return None, "no base_model declared in model card metadata"
+    return cands[0], "cardData.base_model"
 
 
 def parse_gguf_header_bytes(buf: bytes, *, source_name: str = "<memory>") -> Dict[str, Any]:

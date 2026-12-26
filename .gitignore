@@ -1,7 +1,7 @@
 # File: .gitignore
 # Description: Git ignore rules for weightsentry standalone repository.
 # Created: 2026-12-04
-# Last updated: 2026-12-04
+# Last updated: 2026-12-25
 
 # Python packaging & caches
 __pycache__/
@@ -39,3 +39,37 @@ _trusted_templates/
 *.pkl
 *.pth
 weightsentry-*-report.json
+
+# Further weight/checkpoint formats the tool inspects (never commit real models)
+*.bin
+*.ckpt
+*.npy
+*.npz
+*.onnx
+*.mlpackage
+
+# Scan output, scratch, other venvs, tool caches, editor/agent folders
+weightsentry-report*.json
+xray-*.json
+reports/
+scratch/
+tmp/
+.venv-*/
+.python-version
+.tox/
+.hypothesis/
+.cache/
+coverage.xml
+.idea/
+.vscode/
+.claude/
+*.zip
+CLAUDE.md
+.turf/
+AGENTS.md
+GEMINI.md
+.cursor/
+.gemini/
+.codex/
+*.pem
+*.key

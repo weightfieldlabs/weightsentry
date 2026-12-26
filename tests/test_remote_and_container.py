@@ -472,12 +472,12 @@ def test_l1_benign_pickle_and_directory_audit(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Cluster 1 Regression Tests (D1, D2, D6, D9)
+# Cluster 1 Regression Tests
 # ---------------------------------------------------------------------------
 
 
 def test_l1_d1_torch_load_from_bytes_blocked(tmp_path: Path) -> None:
-    """D1: torch.storage._load_from_bytes must NEVER be allowlisted (nested pickle RCE vector)."""
+    """torch.storage._load_from_bytes must NEVER be allowlisted (nested pickle RCE vector)."""
     inner = pickle.dumps(_MaliciousSystemExploit(), protocol=4)
     # Protocol 2 GLOBAL: ctorch.storage\n_load_from_bytes\n...
     p2_payload = (
@@ -511,7 +511,7 @@ def test_l1_d1_torch_load_from_bytes_blocked(tmp_path: Path) -> None:
 
 
 def test_l1_d2_raw_pickle_empty_zip_polyglot_blocked(tmp_path: Path) -> None:
-    """D2.1: Raw malicious pickle prepended before an empty ZIP must be blocked for .pt and .bin."""
+    """Raw malicious pickle prepended before an empty ZIP must be blocked for .pt and .bin."""
     empty_zip_bio = io.BytesIO()
     with zipfile.ZipFile(empty_zip_bio, "w"):
         pass
@@ -529,7 +529,7 @@ def test_l1_d2_raw_pickle_empty_zip_polyglot_blocked(tmp_path: Path) -> None:
 
 
 def test_l1_d2_zip_non_pkl_member_and_multi_stream_blocked(tmp_path: Path) -> None:
-    """D2.2 & ZIP non-.pkl member: concatenated streams after STOP and disguised ZIP members must be scanned."""
+    """Concatenated streams after STOP and disguised ZIP members (non-.pkl) must be scanned."""
     # Non-.pkl member inside ZIP
     zip_non_pkl = tmp_path / "disguised.pt"
     with zipfile.ZipFile(zip_non_pkl, "w") as zf:
@@ -561,7 +561,7 @@ def test_l1_d2_zip_non_pkl_member_and_multi_stream_blocked(tmp_path: Path) -> No
 
 
 def test_l1_d2_next_buffer_stack_desync_and_proto0_bin_blocked(tmp_path: Path) -> None:
-    """D2.3/D2.4/D2.5: NEXT_BUFFER stack accounting, Protocol 0 .bin, and fail-closed parse errors."""
+    """NEXT_BUFFER stack accounting, Protocol 0 .bin, and fail-closed parse errors."""
     # Protocol 5: push "os", "system", NEXT_BUFFER (0x97), READONLY_BUFFER (0x98), POP ('0'), STACK_GLOBAL (0x93), STOP
     # If scanner ignores NEXT_BUFFER, POP drops "system" and misses os.system!
     p5_desync = (
@@ -600,7 +600,7 @@ def test_l1_d2_next_buffer_stack_desync_and_proto0_bin_blocked(tmp_path: Path) -
 
 
 def test_l1_d6_recursive_dir_adapters_symlink_and_corrupt_json(tmp_path: Path) -> None:
-    """D6: Recursive dir audit (including adapters/), symlink escape rejection, and fail-closed template JSON."""
+    """Recursive dir audit (including adapters/), symlink escape rejection, and fail-closed template JSON."""
     outside_secret = tmp_path / "outside_secret.txt"
     outside_secret.write_text("do-not-read", encoding="utf-8")
 
@@ -631,7 +631,7 @@ def test_l1_d6_recursive_dir_adapters_symlink_and_corrupt_json(tmp_path: Path) -
 
 
 def test_l1_d9_gguf_nested_array_bool_align_and_unknown_tensor_eof_scan(tmp_path: Path) -> None:
-    """D9: Nested GGUF array depth cap, bool/non-pow2 alignment rejection, and EOF magic scan on unknown tensor type."""
+    """Nested GGUF array depth cap, bool/non-pow2 alignment rejection, and EOF magic scan on unknown tensor type."""
     # 1. Deeply nested GGUF_TYPE_ARRAY (>8 levels) must fail closed without RecursionError
     nested = bytearray(b"GGUF")
     nested += struct.pack("<IQQ", 3, 0, 1)
@@ -949,14 +949,14 @@ def test_l0_malicious_redirect_and_tree_traversal_blocked() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Cluster 2 Regression Tests (D3, D10)
+# Cluster 2 Regression Tests
 # ---------------------------------------------------------------------------
 
 
 def test_l0_d3_redirect_dns_ssrf_ip_hardening_and_origin_auth_strip(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """D3: Strict IP filtering, DNS resolution on redirects, and origin-wide Authorization stripping."""
+    """Strict IP filtering, DNS resolution on redirects, and origin-wide Authorization stripping."""
     import socket as _socket
     import urllib.request as _ureq
 
@@ -1030,7 +1030,7 @@ def test_l0_d3_redirect_dns_ssrf_ip_hardening_and_origin_auth_strip(
 
 
 def test_l0_d10_http_200_truncated_tail_probe_emits_warn() -> None:
-    """D10: If mirror ignores Range (HTTP 200) on a large file, do not treat truncated prefix as EOF."""
+    """If mirror ignores Range (HTTP 200) on a large file, do not treat truncated prefix as EOF."""
     big_gguf = build_synthetic_gguf(
         kv_entries=[("tokenizer.chat_template", GGUF_TYPE_STRING, "{{ messages }}")],
         tensor_elems=300_000,  # ~1.2 MB > 1 MiB tail cap

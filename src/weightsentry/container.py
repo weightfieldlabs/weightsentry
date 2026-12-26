@@ -22,7 +22,7 @@ Inspects local model files and directories without executing untrusted code:
   `auto_map` references, and suspicious imports/calls.
 
 Created: 2026-12-04
-Last updated: 2026-12-06
+Last updated: 2026-12-25
 """
 
 from __future__ import annotations
@@ -135,11 +135,14 @@ _GGUF_SCALAR_FMT: Dict[int, str] = {
 }
 
 # GGML tensor type -> (block_elements, bytes_per_block)
+# Synced with ggml-org/llama.cpp ggml/include/ggml.h + ggml/src/ggml.c + ggml/src/ggml-common.h
+# at commit 5090ef2882aa8c665218b633b840ef48afd186c0 (removed/placeholder slots intentionally omitted).
 _GGML_TYPE_INFO: Dict[int, Tuple[int, int]] = {
     0: (1, 4),      # F32
     1: (1, 2),      # F16
     2: (32, 18),    # Q4_0
     3: (32, 20),    # Q4_1
+    # 4 (Q4_2), 5 (Q4_3): removed in llama.cpp -> remain unknown / fail-closed
     6: (32, 22),    # Q5_0
     7: (32, 24),    # Q5_1
     8: (32, 34),    # Q8_0
@@ -150,8 +153,8 @@ _GGML_TYPE_INFO: Dict[int, Tuple[int, int]] = {
     13: (256, 176), # Q5_K
     14: (256, 210), # Q6_K
     15: (256, 292), # Q8_K
-    16: (256, 54),  # IQ2_XXS
-    17: (256, 66),  # IQ2_XS
+    16: (256, 66),  # IQ2_XXS
+    17: (256, 74),  # IQ2_XS
     18: (256, 98),  # IQ3_XXS
     19: (256, 50),  # IQ1_S
     20: (32, 18),   # IQ4_NL
@@ -165,9 +168,16 @@ _GGML_TYPE_INFO: Dict[int, Tuple[int, int]] = {
     28: (1, 8),     # F64
     29: (256, 56),  # IQ1_M
     30: (1, 2),     # BF16
+    # 31..33 (Q4_0_4_4, Q4_0_4_8, Q4_0_8_8): removed -> remain unknown / fail-closed
     34: (256, 54),  # TQ1_0
     35: (256, 66),  # TQ2_0
+    # 36..38 (IQ4_NL_4_4, IQ4_NL_4_8, IQ4_NL_8_8): removed -> remain unknown / fail-closed
     39: (32, 17),   # MXFP4
+    40: (64, 36),   # NVFP4
+    41: (128, 18),  # Q1_0
+    42: (64, 18),   # Q2_0
+    43: (1, 1),     # F8_E4M3
+    143: (128, 28), # PTQ1_0
 }
 
 # Safe pickle GLOBAL targets for standard PyTorch / NumPy tensor checkpoints
@@ -1014,27 +1024,15 @@ def audit_gguf_file(path: Path) -> Dict[str, Any]:
                     fh, tensors, data_start, file_size, str(file_path), findings
                 )
 
-            # Compute exact tensor end & EOF tail bytes
-            max_end = 0
-            unknown_last_tensor = False
-            for _tname, n_elems, ggml_type, offset in tensors:
-                if ggml_type in _GGML_TYPE_INFO:
-                    blck, bpb = _GGML_TYPE_INFO[ggml_type]
-                    nbytes = ((n_elems + blck - 1) // blck) * bpb
-                    end = offset + nbytes
-                    if end > max_end:
-                        max_end = end
-                else:
-                    if offset >= max_end:
-                        unknown_last_tensor = True
-                        max_end = max(max_end, offset)
-
-            if not unknown_last_tensor:
-                aligned_end = max_end
-                if aligned_end % alignment:
-                    aligned_end += alignment - (aligned_end % alignment)
-                expected_eof = data_start + aligned_end
-                unpadded_eof = data_start + max_end
+            # Compute exact tensor end & EOF tail bytes (fail-closed if any tensor type is unknown)
+            eof_info = compute_gguf_expected_eof(
+                [(n_elems, ggml_type, offset) for _tname, n_elems, ggml_type, offset in tensors],
+                data_start,
+                alignment,
+            )
+            if not eof_info["unknown_types"]:
+                expected_eof = eof_info["expected_eof"]
+                unpadded_eof = eof_info["unpadded_eof"]
                 if file_size > expected_eof:
                     tail_bytes = file_size - expected_eof
                     tail_offset = expected_eof

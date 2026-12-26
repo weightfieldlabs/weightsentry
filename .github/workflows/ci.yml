@@ -1,7 +1,7 @@
 # File: .github/workflows/ci.yml
 # Description: Test matrix for weightsentry (Linux/macOS/Windows x Python 3.10-3.14) plus the Windows smoke suite.
 # Created: 2026-12-06
-# Last updated: 2026-12-09
+# Last updated: 2026-12-25
 
 name: ci
 
@@ -29,8 +29,14 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install (core has zero runtime dependencies; dev extra = pytest)
         run: python -m pip install -e ".[dev]"
+      - name: Install layer-scan extra (numpy, gguf) for MoE, MLX and xray-lora tests (Windows not verified yet)
+        if: runner.os != 'Windows'
+        run: python -m pip install -e ".[dev,layers]"
+      - name: Optional MLX for the MLX reference comparisons (macOS only; skipped tests are listed by -rs)
+        if: runner.os == 'macOS'
+        run: python -m pip install "mlx>=0.20.0" || echo "mlx not available for this Python; MLX comparison tests will be skipped"
       - name: Unit and security tests
-        run: python -m pytest
+        run: python -m pytest -rs
       - name: Windows CLI smoke suite
         if: runner.os == 'Windows'
         shell: pwsh

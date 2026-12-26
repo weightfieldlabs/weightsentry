@@ -1,0 +1,8 @@
+# Ship the shared pytest helpers, fixtures, docs and tools with the sdist so the bundled tests run.
+include tests/conftest.py
+recursive-include tests/fixtures *
+include CHANGELOG.md SECURITY.md
+graft docs
+graft scripts
+graft tools
+global-exclude __pycache__ *.py[cod]

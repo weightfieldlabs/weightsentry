@@ -12,7 +12,7 @@ Covers:
     --record-ledger), verify-ledger, xray, and scan-remote (mocked L0 + real L2 static template scan).
 
 Created: 2026-12-04
-Last updated: 2026-12-04
+Last updated: 2026-12-25
 """
 
 from __future__ import annotations
@@ -314,7 +314,7 @@ def test_lazarus_graceful_skipped_when_mlx_unavailable(
 def test_lazarus_blocks_safetensors_index_path_traversal(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """D12: Path traversal in model.safetensors.index.json MUST raise GateError (exit 2), never SKIPPED."""
+    """Path traversal in model.safetensors.index.json MUST raise GateError (exit 2), never SKIPPED."""
     model_dir = tmp_path / "evil_model"
     model_dir.mkdir()
     outside = tmp_path / "outside.safetensors"
@@ -344,7 +344,7 @@ def test_lazarus_blocks_safetensors_index_path_traversal(
 def test_lazarus_d12_top_level_symlink_rejected_and_load_error_handled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """D12: Reject symlinked top-level config.json / model.safetensors and handle mx.load errors cleanly."""
+    """Reject symlinked top-level config.json / model.safetensors and handle mx.load errors cleanly."""
     outside_cfg = tmp_path / "outside_config.json"
     outside_cfg.write_text("{}", encoding="utf-8")
     outside_st = tmp_path / "outside.safetensors"
@@ -575,7 +575,7 @@ def test_cli_help_and_version(capsys: pytest.CaptureFixture[str]) -> None:
     assert exc_ver.value.code == 0
     from weightsentry._version import __version__
 
-    assert __version__ == "0.2.0"
+    assert __version__ == "0.3.0"
     assert f"weightsentry {__version__}" in capsys.readouterr().out
 
 
@@ -880,14 +880,14 @@ def test_cli_scan_remote_runs_l2_static_on_extracted_templates(
 
 
 # ===========================================================================
-# CLUSTER 3 REGRESSION TESTS (D5-cli, D7, D15-cli/ledger)
+# CLUSTER 3 REGRESSION TESTS
 # ===========================================================================
 
 
 def test_ledger_d7_sharded_weights_status_regression_and_key_disambiguation(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """D7: Fingerprint sharded safetensors & dir GGUFs, catch PASS->REVIEW regressions, disambiguate model_key."""
+    """Fingerprint sharded safetensors & dir GGUFs, catch PASS->REVIEW regressions, disambiguate model_key."""
     model_dir = tmp_path / "sharded_model"
     model_dir.mkdir()
     shard1 = model_dir / "model-00001-of-00002.safetensors"
@@ -950,7 +950,7 @@ def test_ledger_d7_sharded_weights_status_regression_and_key_disambiguation(
 def test_cli_d5_pin_disable_still_enforces_containment_and_missing_family(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """D5-cli: WEIGHTSENTRY_PIN_DISABLE=1 must still reject symlink escapes and unknown families."""
+    """WEIGHTSENTRY_PIN_DISABLE=1 must still reject symlink escapes and unknown families."""
     trusted_dir = tmp_path / "trusted"
     outside = tmp_path / "outside.jinja"
     outside.write_text("{{ messages }}", encoding="utf-8")
@@ -981,7 +981,7 @@ def test_cli_d5_pin_disable_still_enforces_containment_and_missing_family(
 def test_cli_and_ledger_d15_fail_closed_invariants(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """D15: Paired LLM flags, --disallow-private-llm-hosts, fail-closed remote default, GateError on bad ledger."""
+    """Paired LLM flags, --disallow-private-llm-hosts, fail-closed remote default, GateError on bad ledger."""
     model_dir = tmp_path / "m_d15"
     model_dir.mkdir()
     _make_clean_safetensors(model_dir / "model.safetensors")

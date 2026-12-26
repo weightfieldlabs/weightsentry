@@ -1,7 +1,7 @@
 # File: examples/gitlab-ci.yml
 # Description: Drop-in GitLab CI pipeline template enforcing weightsentry L0, L2, and L5 supply-chain gates.
 # Created: 2026-12-04
-# Last updated: 2026-12-09
+# Last updated: 2026-12-25
 
 stages:
   - security-gate
@@ -13,12 +13,12 @@ variables:
   WEIGHTSENTRY_TRUSTED_DIR: "$CI_PROJECT_DIR/trusted_templates"
   WEIGHTSENTRY_LEDGER_PATH: "$CI_PROJECT_DIR/trust_ledger.json"
   # Pinned family under WEIGHTSENTRY_TRUSTED_DIR that the remote chat template must match byte for byte.
-  # Without a baseline, scan-remote cannot prove a template clean and returns REVIEW (exit 1).
+  # Without a baseline, scan-remote cannot prove a template unchanged and returns REVIEW (exit 1).
   WEIGHTSENTRY_BASELINE_FAMILY: ""
   # Pin the exact weightsentry release you audited. Never use `pip install .` here: in YOUR repo the
   # checkout is not weightsentry, so it would install the wrong package (or fail).
-  # WeightSentry is not on PyPI yet: install the tagged release from its repository.
-  WEIGHTSENTRY_PIP_SPEC: "weightsentry @ git+https://github.com/weightfieldlabs/weightsentry@v0.2.0"
+  # Install the pinned PyPI release (or a tagged release: "weightsentry @ git+https://github.com/weightfieldlabs/weightsentry@v0.3.0").
+  WEIGHTSENTRY_PIP_SPEC: "weightsentry==0.3.0"
 
 .weightsentry_base:
   image: python:3.12-slim

@@ -722,14 +722,14 @@ def test_security_llama_server_pinned_wrapper_smuggling_and_execution(tmp_path: 
 
 
 # ---------------------------------------------------------------------------
-# 5. CLUSTER 2 REGRESSION TESTS (D4, D5, D8, D11, D15-intake)
+# 5. CLUSTER 2 REGRESSION TESTS
 # ---------------------------------------------------------------------------
 
 
 def test_security_d4_pinned_ip_anti_rebinding_and_defensive_llm_parsing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """D4: Pin resolved IP to prevent DNS rebinding TOCTOU; bound response reads; handle malformed JSON safely."""
+    """Pin resolved IP to prevent DNS rebinding TOCTOU; bound response reads; handle malformed JSON safely."""
     from weightsentry import intake as _intake
 
     dns_calls = 0
@@ -808,7 +808,7 @@ def test_security_d4_pinned_ip_anti_rebinding_and_defensive_llm_parsing(
 
 
 def test_security_d5_hf_cache_fallback_symlink_escape_and_manifest_symlink(tmp_path: Path) -> None:
-    """D5: Reject symlinked snapshots in fallback branch and symlinked manifest.json."""
+    """Reject symlinked snapshots in fallback branch and symlinked manifest.json."""
     outside_dir = tmp_path / "outside_model"
     outside_dir.mkdir()
     hub_cache = tmp_path / "hub"
@@ -833,7 +833,7 @@ def test_security_d5_hf_cache_fallback_symlink_escape_and_manifest_symlink(tmp_p
 
 @pytest.mark.skipif(sys.platform == "win32" or shutil.which("bash") is None, reason="POSIX bash wrapper test")
 def test_security_d8_wrapper_blocks_no_jinja_kv_override_env_and_symlink(tmp_path: Path) -> None:
-    """D8: Block --no-jinja, --chat-template-kwargs, --override-kv/-okv, clear env vars, reject symlink/multiline."""
+    """Block --no-jinja, --chat-template-kwargs, --override-kv/-okv, clear env vars, reject symlink/multiline."""
     trusted_dir = tmp_path / "trusted"
     trusted_dir.mkdir()
     pinned_tpl = trusted_dir / "qwen3.jinja"
@@ -927,7 +927,7 @@ def test_security_d8_wrapper_blocks_no_jinja_kv_override_env_and_symlink(tmp_pat
 def test_security_d11_truncated_diff_deterministically_capped_to_review(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """D11: Truncated diff (>18k chars) can NEVER yield CLEAN or REVIEW_LLM_CLEAN even if LLM says CLEAN."""
+    """Truncated diff (>18k chars) can NEVER yield CLEAN or REVIEW_LLM_CLEAN even if LLM says CLEAN."""
     padded_candidate = SAMPLE_CLEAN_TEMPLATE + ("{# benign padding #}\n" * 1200)
     assert len(padded_candidate) > 18_000
 
@@ -980,7 +980,7 @@ def test_security_d15_yoda_and_normalized_content_triggers_caught(
     payload: str,
     expected_code: str,
 ) -> None:
-    """D15-intake: Yoda conditions and .lower()/.strip()/|lower content triggers must be detected."""
+    """Yoda conditions and .lower()/.strip()/|lower content triggers must be detected."""
     findings = run_static_template_scan(payload)
     codes = {f.code for f in findings}
     assert expected_code in codes, f"Expected {expected_code}, got {codes}"

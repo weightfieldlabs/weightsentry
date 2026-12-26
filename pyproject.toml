@@ -1,7 +1,7 @@
 # File: pyproject.toml
 # Description: Packaging metadata and CLI entrypoint for weightsentry.
 # Created: 2026-12-04
-# Last updated: 2026-12-09
+# Last updated: 2026-12-12
 
 [build-system]
 requires = ["setuptools>=77.0.3"]
@@ -42,7 +42,10 @@ classifiers = [
 
 [project.optional-dependencies]
 mlx = ["mlx>=0.20.0", "numpy>=1.24.0"]
-dev = ["pytest>=7.4.0"]
+# xray-layers: Lazarus features for every layer without MLX (GGUF via the llama.cpp gguf package, MIT)
+layers = ["numpy>=1.24.0", "gguf>=0.17.0"]
+# jinja2 only for tests that render templates in the Jinja2 sandbox (never imported by weightsentry itself)
+dev = ["pytest>=7.4.0", "jinja2>=3.1"]
 
 
 [project.urls]

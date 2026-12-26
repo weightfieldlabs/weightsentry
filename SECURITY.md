@@ -2,7 +2,7 @@
 title: SECURITY.md
 description: Security policy, disclosure workflow, design invariants, and non-goals for weightsentry.
 created: 2026-12-04
-updated: 2026-12-06
+updated: 2026-12-25
 ---
 
 # Security Policy
@@ -11,6 +11,7 @@ updated: 2026-12-06
 
 | Version | Supported |
 | --- | --- |
+| `0.3.x` | Yes |
 | `0.2.x` | Yes |
 | `0.1.x` | Yes |
 

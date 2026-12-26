@@ -1,0 +1,781 @@
+{
+  "families": [
+    {
+      "family": "deepseek_v2",
+      "model_id": "DeepSeek-Coder-V2-Lite-Instruct-Q4_K_M",
+      "repo_id": "bartowski/DeepSeek-Coder-V2-Lite-Instruct-GGUF",
+      "layers": [
+        {
+          "layer": 1,
+          "experts": 64,
+          "max_z": 4.02803,
+          "max_ratio": 1.302,
+          "ratio_max_overall": 1.302,
+          "min_z": -3.16522
+        },
+        {
+          "layer": 4,
+          "experts": 64,
+          "max_z": 2.39732,
+          "max_ratio": 1.259,
+          "ratio_max_overall": 1.259,
+          "min_z": -2.87312
+        },
+        {
+          "layer": 7,
+          "experts": 64,
+          "max_z": 3.88287,
+          "max_ratio": 1.2922,
+          "ratio_max_overall": 1.2922,
+          "min_z": -2.45209
+        },
+        {
+          "layer": 10,
+          "experts": 64,
+          "max_z": 3.03488,
+          "max_ratio": 1.2275,
+          "ratio_max_overall": 1.2275,
+          "min_z": -3.51583
+        },
+        {
+          "layer": 13,
+          "experts": 64,
+          "max_z": 1.61776,
+          "max_ratio": 1.1821,
+          "ratio_max_overall": 1.1821,
+          "min_z": -2.54291
+        },
+        {
+          "layer": 16,
+          "experts": 64,
+          "max_z": 1.57925,
+          "max_ratio": 1.1844,
+          "ratio_max_overall": 1.1844,
+          "min_z": -1.75421
+        },
+        {
+          "layer": 19,
+          "experts": 64,
+          "max_z": 2.2972,
+          "max_ratio": 1.2259,
+          "ratio_max_overall": 1.2259,
+          "min_z": -2.20306
+        },
+        {
+          "layer": 22,
+          "experts": 64,
+          "max_z": 2.10918,
+          "max_ratio": 1.1868,
+          "ratio_max_overall": 1.1868,
+          "min_z": -1.54778
+        },
+        {
+          "layer": 24,
+          "experts": 64,
+          "max_z": 2.4194,
+          "max_ratio": 1.2419,
+          "ratio_max_overall": 1.2419,
+          "min_z": -3.28615
+        },
+        {
+          "layer": 26,
+          "experts": 64,
+          "max_z": 1.54677,
+          "max_ratio": 1.2109,
+          "ratio_max_overall": 1.2109,
+          "min_z": -1.96832
+        }
+      ]
+    },
+    {
+      "family": "lfm2_moe",
+      "model_id": "LFM2-8B-A1B-Q4_K_M",
+      "repo_id": "LiquidAI/LFM2-8B-A1B-GGUF",
+      "layers": [
+        {
+          "layer": 2,
+          "experts": 32,
+          "max_z": 4.67615,
+          "max_ratio": 1.1801,
+          "ratio_max_overall": 1.1801,
+          "min_z": -2.21601
+        },
+        {
+          "layer": 4,
+          "experts": 32,
+          "max_z": 1.07463,
+          "max_ratio": 1.0542,
+          "ratio_max_overall": 1.0542,
+          "min_z": -2.89057
+        },
+        {
+          "layer": 6,
+          "experts": 32,
+          "max_z": 2.11264,
+          "max_ratio": 1.1765,
+          "ratio_max_overall": 1.1765,
+          "min_z": -1.78495
+        },
+        {
+          "layer": 8,
+          "experts": 32,
+          "max_z": 2.87254,
+          "max_ratio": 1.154,
+          "ratio_max_overall": 1.154,
+          "min_z": -1.95259
+        },
+        {
+          "layer": 10,
+          "experts": 32,
+          "max_z": 2.70199,
+          "max_ratio": 1.2349,
+          "ratio_max_overall": 1.2349,
+          "min_z": -1.49017
+        },
+        {
+          "layer": 12,
+          "experts": 32,
+          "max_z": 2.46437,
+          "max_ratio": 1.2001,
+          "ratio_max_overall": 1.2001,
+          "min_z": -2.27321
+        },
+        {
+          "layer": 14,
+          "experts": 32,
+          "max_z": 3.28296,
+          "max_ratio": 1.2959,
+          "ratio_max_overall": 1.2959,
+          "min_z": -1.34452
+        },
+        {
+          "layer": 16,
+          "experts": 32,
+          "max_z": 6.83103,
+          "max_ratio": 1.4554,
+          "ratio_max_overall": 1.4554,
+          "min_z": -1.55067
+        },
+        {
+          "layer": 18,
+          "experts": 32,
+          "max_z": 7.06088,
+          "max_ratio": 1.374,
+          "ratio_max_overall": 1.374,
+          "min_z": -2.01604
+        },
+        {
+          "layer": 20,
+          "experts": 32,
+          "max_z": 4.72674,
+          "max_ratio": 1.261,
+          "ratio_max_overall": 1.261,
+          "min_z": -1.79708
+        },
+        {
+          "layer": 22,
+          "experts": 32,
+          "max_z": 2.29619,
+          "max_ratio": 1.2366,
+          "ratio_max_overall": 1.2366,
+          "min_z": -1.50858
+        },
+        {
+          "layer": 23,
+          "experts": 32,
+          "max_z": 3.98565,
+          "max_ratio": 1.4362,
+          "ratio_max_overall": 1.4362,
+          "min_z": -1.56309
+        }
+      ]
+    },
+    {
+      "family": "qwen3_moe",
+      "model_id": "Qwen3-30B-A3B-Q4_K_M",
+      "repo_id": "Qwen/Qwen3-30B-A3B-GGUF",
+      "layers": [
+        {
+          "layer": 0,
+          "experts": 128,
+          "max_z": 4.67398,
+          "max_ratio": 1.5656,
+          "ratio_max_overall": 1.5656,
+          "min_z": -1.73615
+        },
+        {
+          "layer": 4,
+          "experts": 128,
+          "max_z": 4.24899,
+          "max_ratio": 1.4481,
+          "ratio_max_overall": 1.4481,
+          "min_z": -2.02994
+        },
+        {
+          "layer": 9,
+          "experts": 128,
+          "max_z": 2.3794,
+          "max_ratio": 1.3257,
+          "ratio_max_overall": 1.3257,
+          "min_z": -1.525
+        },
+        {
+          "layer": 14,
+          "experts": 128,
+          "max_z": 3.74327,
+          "max_ratio": 1.4363,
+          "ratio_max_overall": 1.4363,
+          "min_z": -1.65675
+        },
+        {
+          "layer": 19,
+          "experts": 128,
+          "max_z": 5.41904,
+          "max_ratio": 1.5073,
+          "ratio_max_overall": 1.5073,
+          "min_z": -1.42503
+        },
+        {
+          "layer": 24,
+          "experts": 128,
+          "max_z": 2.72397,
+          "max_ratio": 1.4089,
+          "ratio_max_overall": 1.4089,
+          "min_z": -1.35317
+        },
+        {
+          "layer": 29,
+          "experts": 128,
+          "max_z": 4.30683,
+          "max_ratio": 1.5095,
+          "ratio_max_overall": 1.5095,
+          "min_z": -1.51817
+        },
+        {
+          "layer": 34,
+          "experts": 128,
+          "max_z": 3.84281,
+          "max_ratio": 1.4996,
+          "ratio_max_overall": 1.4996,
+          "min_z": -1.1523
+        },
+        {
+          "layer": 39,
+          "experts": 128,
+          "max_z": 3.53025,
+          "max_ratio": 1.4608,
+          "ratio_max_overall": 1.4608,
+          "min_z": -1.47275
+        },
+        {
+          "layer": 43,
+          "experts": 128,
+          "max_z": 2.71375,
+          "max_ratio": 1.3213,
+          "ratio_max_overall": 1.3213,
+          "min_z": -1.64922
+        },
+        {
+          "layer": 47,
+          "experts": 128,
+          "max_z": 2.83779,
+          "max_ratio": 1.4003,
+          "ratio_max_overall": 1.4003,
+          "min_z": -1.92747
+        }
+      ]
+    },
+    {
+      "family": "qwen35_moe",
+      "model_id": "Qwen3.5-35B-A3B-Q4_K_M",
+      "repo_id": "unsloth/Qwen3.5-35B-A3B-GGUF",
+      "layers": [
+        {
+          "layer": 0,
+          "experts": 256,
+          "max_z": 4.38123,
+          "max_ratio": 1.4119,
+          "ratio_max_overall": 1.4119,
+          "min_z": -2.53991
+        },
+        {
+          "layer": 1,
+          "experts": 256,
+          "max_z": 2.48339,
+          "max_ratio": 1.2863,
+          "ratio_max_overall": 1.2863,
+          "min_z": -2.25045
+        },
+        {
+          "layer": 6,
+          "experts": 256,
+          "max_z": 2.57494,
+          "max_ratio": 1.3873,
+          "ratio_max_overall": 1.3873,
+          "min_z": -1.78372
+        },
+        {
+          "layer": 12,
+          "experts": 256,
+          "max_z": 2.39753,
+          "max_ratio": 1.4015,
+          "ratio_max_overall": 1.4015,
+          "min_z": -1.33267
+        },
+        {
+          "layer": 18,
+          "experts": 256,
+          "max_z": 4.20085,
+          "max_ratio": 1.4592,
+          "ratio_max_overall": 1.4592,
+          "min_z": -1.68089
+        },
+        {
+          "layer": 24,
+          "experts": 256,
+          "max_z": 1.8404,
+          "max_ratio": 1.2885,
+          "ratio_max_overall": 1.2885,
+          "min_z": -1.52652
+        },
+        {
+          "layer": 30,
+          "experts": 256,
+          "max_z": 3.45485,
+          "max_ratio": 1.3869,
+          "ratio_max_overall": 1.3869,
+          "min_z": -1.71535
+        },
+        {
+          "layer": 39,
+          "experts": 256,
+          "max_z": 2.86452,
+          "max_ratio": 1.4127,
+          "ratio_max_overall": 1.4127,
+          "min_z": -1.39199
+        }
+      ]
+    },
+    {
+      "family": "qwen4_moe",
+      "model_id": "Qwen4-35B-A3B-UD-Q4_K_M",
+      "repo_id": "unsloth/Qwen4-35B-A3B-GGUF",
+      "layers": [
+        {
+          "layer": 0,
+          "experts": 256,
+          "max_z": 17.12152,
+          "max_ratio": 3.1642,
+          "ratio_max_overall": 3.1642,
+          "min_z": -2.72544
+        },
+        {
+          "layer": 1,
+          "experts": 256,
+          "max_z": 11.3651,
+          "max_ratio": 2.3766,
+          "ratio_max_overall": 2.3766,
+          "min_z": -2.43458
+        },
+        {
+          "layer": 5,
+          "experts": 256,
+          "max_z": 10.33272,
+          "max_ratio": 1.9195,
+          "ratio_max_overall": 1.9195,
+          "min_z": -2.45939
+        },
+        {
+          "layer": 10,
+          "experts": 256,
+          "max_z": 3.91234,
+          "max_ratio": 1.3853,
+          "ratio_max_overall": 1.3853,
+          "min_z": -2.89611
+        },
+        {
+          "layer": 15,
+          "experts": 256,
+          "max_z": 8.82364,
+          "max_ratio": 1.7133,
+          "ratio_max_overall": 1.7133,
+          "min_z": -1.70583
+        },
+        {
+          "layer": 20,
+          "experts": 256,
+          "max_z": 6.98416,
+          "max_ratio": 1.7032,
+          "ratio_max_overall": 1.7032,
+          "min_z": -1.16317
+        },
+        {
+          "layer": 25,
+          "experts": 256,
+          "max_z": 7.70668,
+          "max_ratio": 1.8169,
+          "ratio_max_overall": 1.8169,
+          "min_z": -1.52838
+        },
+        {
+          "layer": 30,
+          "experts": 256,
+          "max_z": 14.61339,
+          "max_ratio": 3.1771,
+          "ratio_max_overall": 3.1771,
+          "min_z": -1.55828
+        },
+        {
+          "layer": 35,
+          "experts": 256,
+          "max_z": 5.83021,
+          "max_ratio": 2.0259,
+          "ratio_max_overall": 2.0259,
+          "min_z": -1.32714
+        },
+        {
+          "layer": 40,
+          "experts": 256,
+          "max_z": 16.51727,
+          "max_ratio": 2.9238,
+          "ratio_max_overall": 2.9238,
+          "min_z": -1.99944
+        }
+      ]
+    },
+    {
+      "family": "granite_moe",
+      "model_id": "granite-3.1-1b-a400m-instruct-Q8_0",
+      "repo_id": "bartowski/granite-3.1-1b-a400m-instruct-GGUF",
+      "layers": [
+        {
+          "layer": 0,
+          "experts": 32,
+          "max_z": 1.17817,
+          "max_ratio": 1.2224,
+          "ratio_max_overall": 1.2224,
+          "min_z": -2.09607
+        },
+        {
+          "layer": 1,
+          "experts": 32,
+          "max_z": 1.52117,
+          "max_ratio": 1.2044,
+          "ratio_max_overall": 1.2044,
+          "min_z": -1.32859
+        },
+        {
+          "layer": 2,
+          "experts": 32,
+          "max_z": 3.31064,
+          "max_ratio": 1.2053,
+          "ratio_max_overall": 1.2053,
+          "min_z": -5.11863
+        },
+        {
+          "layer": 3,
+          "experts": 32,
+          "max_z": 3.09806,
+          "max_ratio": 1.3155,
+          "ratio_max_overall": 1.3155,
+          "min_z": -2.19269
+        },
+        {
+          "layer": 4,
+          "experts": 32,
+          "max_z": 2.78597,
+          "max_ratio": 1.2194,
+          "ratio_max_overall": 1.2194,
+          "min_z": -3.29646
+        },
+        {
+          "layer": 5,
+          "experts": 32,
+          "max_z": 1.26157,
+          "max_ratio": 1.1167,
+          "ratio_max_overall": 1.1167,
+          "min_z": -6.13457
+        },
+        {
+          "layer": 6,
+          "experts": 32,
+          "max_z": 1.10492,
+          "max_ratio": 1.2558,
+          "ratio_max_overall": 1.2558,
+          "min_z": -1.85306
+        },
+        {
+          "layer": 7,
+          "experts": 32,
+          "max_z": 1.52365,
+          "max_ratio": 1.2746,
+          "ratio_max_overall": 1.2746,
+          "min_z": -1.61831
+        },
+        {
+          "layer": 8,
+          "experts": 32,
+          "max_z": 1.48555,
+          "max_ratio": 1.4082,
+          "ratio_max_overall": 1.4082,
+          "min_z": -1.21859
+        },
+        {
+          "layer": 9,
+          "experts": 32,
+          "max_z": 1.58763,
+          "max_ratio": 1.3778,
+          "ratio_max_overall": 1.3778,
+          "min_z": -1.38343
+        },
+        {
+          "layer": 10,
+          "experts": 32,
+          "max_z": 1.63042,
+          "max_ratio": 1.4706,
+          "ratio_max_overall": 1.4706,
+          "min_z": -1.22119
+        },
+        {
+          "layer": 11,
+          "experts": 32,
+          "max_z": 2.88668,
+          "max_ratio": 1.7593,
+          "ratio_max_overall": 1.7593,
+          "min_z": -1.12322
+        },
+        {
+          "layer": 12,
+          "experts": 32,
+          "max_z": 3.87157,
+          "max_ratio": 2.3905,
+          "ratio_max_overall": 2.3905,
+          "min_z": -0.89199
+        },
+        {
+          "layer": 13,
+          "experts": 32,
+          "max_z": 5.69016,
+          "max_ratio": 2.1647,
+          "ratio_max_overall": 2.1647,
+          "min_z": -1.84839
+        },
+        {
+          "layer": 14,
+          "experts": 32,
+          "max_z": 6.18264,
+          "max_ratio": 2.0286,
+          "ratio_max_overall": 2.0286,
+          "min_z": -1.43226
+        },
+        {
+          "layer": 15,
+          "experts": 32,
+          "max_z": 5.99513,
+          "max_ratio": 2.2216,
+          "ratio_max_overall": 2.2216,
+          "min_z": -1.30852
+        },
+        {
+          "layer": 16,
+          "experts": 32,
+          "max_z": 5.89642,
+          "max_ratio": 2.083,
+          "ratio_max_overall": 2.083,
+          "min_z": -0.99792
+        },
+        {
+          "layer": 17,
+          "experts": 32,
+          "max_z": 3.84051,
+          "max_ratio": 1.8147,
+          "ratio_max_overall": 1.8147,
+          "min_z": -1.26985
+        },
+        {
+          "layer": 18,
+          "experts": 32,
+          "max_z": 3.81634,
+          "max_ratio": 1.7123,
+          "ratio_max_overall": 1.7123,
+          "min_z": -1.40099
+        },
+        {
+          "layer": 19,
+          "experts": 32,
+          "max_z": 2.16732,
+          "max_ratio": 1.5218,
+          "ratio_max_overall": 1.5218,
+          "min_z": -1.10144
+        },
+        {
+          "layer": 20,
+          "experts": 32,
+          "max_z": 2.43679,
+          "max_ratio": 1.598,
+          "ratio_max_overall": 1.598,
+          "min_z": -1.44709
+        },
+        {
+          "layer": 21,
+          "experts": 32,
+          "max_z": 3.87267,
+          "max_ratio": 1.7807,
+          "ratio_max_overall": 1.7807,
+          "min_z": -1.22443
+        },
+        {
+          "layer": 22,
+          "experts": 32,
+          "max_z": 2.13172,
+          "max_ratio": 1.7027,
+          "ratio_max_overall": 1.7027,
+          "min_z": -1.16867
+        },
+        {
+          "layer": 23,
+          "experts": 32,
+          "max_z": 1.51231,
+          "max_ratio": 1.2999,
+          "ratio_max_overall": 1.2999,
+          "min_z": -1.12734
+        }
+      ]
+    },
+    {
+      "family": "olmoe",
+      "model_id": "olmoe-1b-7b-0924-instruct-Q4_K_M",
+      "repo_id": "allenai/OLMoE-1B-7B-0924-Instruct-GGUF",
+      "layers": [
+        {
+          "layer": 0,
+          "experts": 64,
+          "max_z": 3.7578,
+          "max_ratio": 1.5256,
+          "ratio_max_overall": 1.5256,
+          "min_z": -1.74137
+        },
+        {
+          "layer": 1,
+          "experts": 64,
+          "max_z": 1.68107,
+          "max_ratio": 1.0827,
+          "ratio_max_overall": 1.0827,
+          "min_z": -5.98411
+        },
+        {
+          "layer": 2,
+          "experts": 64,
+          "max_z": 2.38966,
+          "max_ratio": 1.1988,
+          "ratio_max_overall": 1.1988,
+          "min_z": -4.04711
+        },
+        {
+          "layer": 3,
+          "experts": 64,
+          "max_z": 3.81131,
+          "max_ratio": 1.3235,
+          "ratio_max_overall": 1.3235,
+          "min_z": -3.69984
+        },
+        {
+          "layer": 4,
+          "experts": 64,
+          "max_z": 3.81229,
+          "max_ratio": 1.3193,
+          "ratio_max_overall": 1.3193,
+          "min_z": -3.63346
+        },
+        {
+          "layer": 5,
+          "experts": 64,
+          "max_z": 4.24435,
+          "max_ratio": 1.3092,
+          "ratio_max_overall": 1.3092,
+          "min_z": -3.22932
+        },
+        {
+          "layer": 6,
+          "experts": 64,
+          "max_z": 3.87333,
+          "max_ratio": 1.318,
+          "ratio_max_overall": 1.318,
+          "min_z": -2.79208
+        },
+        {
+          "layer": 7,
+          "experts": 64,
+          "max_z": 2.80174,
+          "max_ratio": 1.2472,
+          "ratio_max_overall": 1.2472,
+          "min_z": -2.6085
+        },
+        {
+          "layer": 8,
+          "experts": 64,
+          "max_z": 2.31351,
+          "max_ratio": 1.2711,
+          "ratio_max_overall": 1.2711,
+          "min_z": -1.75234
+        },
+        {
+          "layer": 9,
+          "experts": 64,
+          "max_z": 1.70676,
+          "max_ratio": 1.182,
+          "ratio_max_overall": 1.182,
+          "min_z": -2.93275
+        },
+        {
+          "layer": 10,
+          "experts": 64,
+          "max_z": 2.00065,
+          "max_ratio": 1.2226,
+          "ratio_max_overall": 1.2226,
+          "min_z": -2.39743
+        },
+        {
+          "layer": 11,
+          "experts": 64,
+          "max_z": 2.58277,
+          "max_ratio": 1.2338,
+          "ratio_max_overall": 1.2338,
+          "min_z": -3.07987
+        },
+        {
+          "layer": 12,
+          "experts": 64,
+          "max_z": 2.99541,
+          "max_ratio": 1.302,
+          "ratio_max_overall": 1.302,
+          "min_z": -1.37478
+        },
+        {
+          "layer": 13,
+          "experts": 64,
+          "max_z": 2.23816,
+          "max_ratio": 1.2112,
+          "ratio_max_overall": 1.2112,
+          "min_z": -1.66049
+        },
+        {
+          "layer": 14,
+          "experts": 64,
+          "max_z": 2.89419,
+          "max_ratio": 1.3242,
+          "ratio_max_overall": 1.3242,
+          "min_z": -2.05792
+        },
+        {
+          "layer": 15,
+          "experts": 64,
+          "max_z": 3.08041,
+          "max_ratio": 1.3266,
+          "ratio_max_overall": 1.3266,
+          "min_z": -2.36974
+        }
+      ]
+    }
+  ]
+}

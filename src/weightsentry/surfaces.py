@@ -129,7 +129,9 @@ def _static_findings(
     text: str, where: str, path: Path, code_prefix: str, *, free_text: bool = False
 ) -> List[AuditFinding]:
     out: List[AuditFinding] = []
-    for f in run_static_template_scan(text):
+    # Every caller passes plain strings (Modelfile SYSTEM / MESSAGE / stop, generation_config
+    # values), never a Jinja template, so Jinja-structure findings are notes only.
+    for f in run_static_template_scan(text, syntax="plain-text"):
         if f.severity not in ("HIGH", "CRITICAL"):
             continue
         if free_text and f.code == "SHELL_DOWNLOAD_EXEC" and not FREE_TEXT_SHELL_EXEC_RE.search(text):
